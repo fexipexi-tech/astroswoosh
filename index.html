@@ -21,11 +21,11 @@
   .hud { position:fixed; inset:0; pointer-events:none; text-shadow:0 1px 10px rgba(28,13,20,.75);
     padding:max(18px,var(--it)) calc(24px + var(--ir)) max(18px,var(--ib)) calc(24px + var(--il)); transition:opacity .3s; }
   .hud.off { opacity:0; }
-  /* Handy: links Steuerkreis, rechts Drehkreis. Sie liegen dort, wo der Daumen aufsetzt */
+  /* Handy: links der Steuerkreis, er liegt dort, wo der Daumen aufsetzt. Rechts dreht Wischen den Jet, ganz ohne Anzeige */
   .thumb { display:none; position:absolute; width:124px; height:124px; margin:-62px 0 0 -62px; border-radius:50%; border:2px solid rgba(255,227,189,.5); background:rgba(28,13,20,.28); opacity:.75; }
   .thumb.on { opacity:1; border-color:var(--sand); }
   @media (pointer:coarse) { canvas.flying ~ .hud .thumb { display:grid; place-items:center; } }
-  #stick { left:calc(106px + var(--il)); top:calc(var(--vh)*100 - 92px - var(--ib)); } #turnpad { left:calc(var(--vw)*100 - 106px - var(--ir)); top:calc(var(--vh)*100 - 92px - var(--ib)); }
+  #stick { left:calc(106px + var(--il)); top:calc(var(--vh)*100 - 92px - var(--ib)); }
   #stick i { width:54px; height:54px; border-radius:50%; background:var(--sand); opacity:.85; }
   #score { font-size:clamp(44px,calc(var(--vw)*8),84px); line-height:.9; font-weight:700; font-variant-numeric:tabular-nums; }
   .sub { font-size:17px; margin-top:6px; }
@@ -118,7 +118,6 @@
   <div id="speedbox"><div id="speed">0</div><div class="sub">km/h</div><div class="sub" id="shield" data-t="shieldOn"></div></div>
   <div id="toast" role="status"></div>
   <div class="thumb" id="stick"><i></i></div>
-  <div class="thumb" id="turnpad"><svg viewBox="0 0 100 100" width="100" height="100" fill="currentColor" aria-hidden="true"><path d="M4 54 40 44a11 11 0 0 1 20 0l36 10v4L62 58a13 13 0 0 1-24 0L4 58z"/><path d="M48 22h4v16h-4z"/></svg></div>
 </div>
 
 <button id="mute" type="button" aria-label="Ton ausschalten">
@@ -1189,7 +1188,7 @@ function addRow() {
   G.nextRow += vAt * T;
 }
 
-const input = { l: 0, r: 0, u: 0, d: 0, stick: null, pad: null, hold: false };       // stick: Steuerkreis, pad: Drehkreis am Handy, hold: Maustaste gehalten
+const input = { l: 0, r: 0, u: 0, d: 0, stick: null, pad: null, hold: false };       // stick: Steuerkreis, pad: Finger auf der rechten Bildhälfte, hold: Maustaste gehalten
 function steer() {
   if (G.state !== 'play') return [0, 0];
   if (input.stick && !(input.l || input.r || input.u || input.d)) return [input.stick.ax, input.stick.ay];
@@ -1523,35 +1522,35 @@ function adapt(ms) {
 const LANGS = {
   de: { name: 'Deutsch', loc: 'de-DE', best: 'Rekord', shieldOn: 'Schild aktiv',
     intro: 'Flieg so weit du kannst durch den Canyon. Jeder Meter zählt einen Punkt, und du wirst immer schneller.',
-    steer: 'oder Pfeiltasten zum Steuern. Mit der Maus drehst du den Jet, eine gedrückte Maustaste hält ihn gedreht. Zweimal schnell A oder D macht eine Rolle.', swipe: 'Linker Daumen steuert, rechter Daumen dreht den Jet. Hochkant passt er durch enge Lücken. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
+    steer: 'oder Pfeiltasten zum Steuern. Mit der Maus drehst du den Jet, eine gedrückte Maustaste hält ihn gedreht. Zweimal schnell A oder D macht eine Rolle.', swipe: 'Linker Daumen steuert. Wischen auf der rechten Bildhälfte dreht den Jet. Hochkant passt er durch enge Lücken. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
     start: 'Losfliegen', settings: 'Einstellungen', pause: 'Pause', resume: 'Weiterfliegen', menu: 'Hauptmenü', again: 'Nochmal fliegen',
     language: 'Sprache', music: 'Musik', sfx: 'Effekte', back: 'Fertig', mute: 'Ton ausschalten', unmute: 'Ton einschalten',
     crashed: 'Abgestürzt', record: 'Neuer Rekord!', close: 'Knapp!', shieldLost: 'Schild verloren', shieldGot: 'Schild geladen', sector: 'Sektor',
     detail: (m, t, n) => `${m} Meter in ${t} Sekunden, ${n}-mal knapp vorbei.`, yourBest: b => `Dein Rekord: ${b}.` },
   en: { name: 'English', loc: 'en-GB', best: 'Best', shieldOn: 'Shield active',
     intro: 'Fly as far as you can through the canyon. Every metre scores a point, and you keep getting faster.',
-    steer: 'or arrow keys to steer. Move the mouse to turn the jet, hold a button to keep it turned. Double-tap A or D to roll.', swipe: 'Left thumb steers, right thumb turns the jet. On its side it fits through tight gaps. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
+    steer: 'or arrow keys to steer. Move the mouse to turn the jet, hold a button to keep it turned. Double-tap A or D to roll.', swipe: 'Left thumb steers. Swipe on the right half of the screen to turn the jet. On its side it fits through tight gaps. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
     start: 'Take off', settings: 'Settings', pause: 'Paused', resume: 'Keep flying', menu: 'Main menu', again: 'Fly again',
     language: 'Language', music: 'Music', sfx: 'Effects', back: 'Done', mute: 'Turn sound off', unmute: 'Turn sound on',
     crashed: 'You crashed', record: 'New record!', close: 'Close one!', shieldLost: 'Shield lost', shieldGot: 'Shield charged', sector: 'Sector',
     detail: (m, t, n) => `${m} metres in ${t} seconds, near misses: ${n}.`, yourBest: b => `Your best: ${b}.` },
   es: { name: 'Español', loc: 'es-ES', best: 'Récord', shieldOn: 'Escudo activo',
     intro: 'Vuela lo más lejos que puedas por el cañón. Cada metro vale un punto y vas cada vez más rápido.',
-    steer: 'o las flechas para dirigir. Con el ratón giras la nave; mantén el botón para dejarla girada. Pulsa A o D dos veces rápido para una vuelta.', swipe: 'El pulgar izquierdo dirige, el derecho gira la nave. De lado cabe por huecos estrechos. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
+    steer: 'o las flechas para dirigir. Con el ratón giras la nave; mantén el botón para dejarla girada. Pulsa A o D dos veces rápido para una vuelta.', swipe: 'El pulgar izquierdo dirige. Desliza en la mitad derecha para girar la nave. De lado cabe por huecos estrechos. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
     start: 'Despegar', settings: 'Ajustes', pause: 'Pausa', resume: 'Seguir volando', menu: 'Menú principal', again: 'Volar otra vez',
     language: 'Idioma', music: 'Música', sfx: 'Efectos', back: 'Listo', mute: 'Desactivar sonido', unmute: 'Activar sonido',
     crashed: 'Te has estrellado', record: '¡Nuevo récord!', close: '¡Por poco!', shieldLost: 'Escudo perdido', shieldGot: 'Escudo cargado', sector: 'Sector',
     detail: (m, t, n) => `${m} metros en ${t} segundos, pasadas rozando: ${n}.`, yourBest: b => `Tu récord: ${b}.` },
   fr: { name: 'Français', loc: 'fr-FR', best: 'Record', shieldOn: 'Bouclier actif',
     intro: 'Vole le plus loin possible dans le canyon. Chaque mètre rapporte un point et tu vas de plus en plus vite.',
-    steer: 'ou les flèches pour piloter. La souris incline le jet, garde le bouton enfoncé pour le maintenir. Deux appuis rapides sur A ou D : tonneau.', swipe: 'Le pouce gauche pilote, le droit incline le jet. Sur la tranche, il passe dans les espaces étroits. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
+    steer: 'ou les flèches pour piloter. La souris incline le jet, garde le bouton enfoncé pour le maintenir. Deux appuis rapides sur A ou D : tonneau.', swipe: 'Le pouce gauche pilote. Glisse sur la moitié droite pour incliner le jet. Sur la tranche, il passe dans les espaces étroits. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
     start: 'Décoller', settings: 'Réglages', pause: 'Pause', resume: 'Continuer', menu: 'Menu principal', again: 'Rejouer',
     language: 'Langue', music: 'Musique', sfx: 'Effets', back: 'Terminé', mute: 'Couper le son', unmute: 'Activer le son',
     crashed: 'Tu t’es écrasé', record: 'Nouveau record !', close: 'De justesse !', shieldLost: 'Bouclier perdu', shieldGot: 'Bouclier chargé', sector: 'Secteur',
     detail: (m, t, n) => `${m} mètres en ${t} secondes, frôlements : ${n}.`, yourBest: b => `Ton record : ${b}.` },
   it: { name: 'Italiano', loc: 'it-IT', best: 'Record', shieldOn: 'Scudo attivo',
     intro: 'Vola più lontano che puoi nel canyon. Ogni metro vale un punto e vai sempre più veloce.',
-    steer: 'o le frecce per guidare. Con il mouse ruoti il jet, tieni premuto il tasto per lasciarlo ruotato. Premi A o D due volte per un avvitamento.', swipe: 'Il pollice sinistro guida, il destro ruota il jet. Di taglio passa nei varchi stretti. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
+    steer: 'o le frecce per guidare. Con il mouse ruoti il jet, tieni premuto il tasto per lasciarlo ruotato. Premi A o D due volte per un avvitamento.', swipe: 'Il pollice sinistro guida. Scorri sulla metà destra per ruotare il jet. Di taglio passa nei varchi stretti. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
     start: 'Decolla', settings: 'Impostazioni', pause: 'Pausa', resume: 'Continua a volare', menu: 'Menu principale', again: 'Vola ancora',
     language: 'Lingua', music: 'Musica', sfx: 'Effetti', back: 'Fatto', mute: 'Disattiva audio', unmute: 'Attiva audio',
     crashed: 'Ti sei schiantato', record: 'Nuovo record!', close: 'Per un pelo!', shieldLost: 'Scudo perso', shieldGot: 'Scudo carico', sector: 'Settore',
@@ -1972,7 +1971,7 @@ function fingers(e) {
   for (const t of list) {
     const id = t.identifier, x = fingerX(t), y = fingerY(t);
     if (input.stick?.id !== id && input.pad?.id !== id) {
-      if (x < view2d.w / 2) { if (!input.stick) input.stick = { id, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; } else if (!input.pad) input.pad = { id, x, x0: x, y };
+      if (x < view2d.w / 2) { if (!input.stick) input.stick = { id, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; } else if (!input.pad) input.pad = { id, x };
     }
     const s = input.stick, p = input.pad;
     if (p?.id === id) { turnBy((x - p.x) * .022); p.x = x; }
@@ -1992,12 +1991,11 @@ for (const n of ['mousedown', 'mouseup', 'auxclick']) addEventListener(n, e => {
 document.addEventListener('pointerlockchange', () => { if (!locked() && !panel) setPause(true); });
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') turnBy(clamp(e.movementX, -160, 160) * .008); });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerType === 'mouse') input.hold = false; });
-/* Kreise am Handy zeichnen: Lage des Daumens und Drehung des Jets */
+/* Steuerkreis am Handy an die Lage des Daumens setzen */
 function drawThumbs() {
-  if (!touch.matches) return; const s = input.stick, p = input.pad;
-  for (const [id, q, x, y] of [['stick', s, s?.x, s?.y], ['turnpad', p, p?.x0, p?.y]]) { const e = $(id); e.classList.toggle('on', !!q); e.style.left = q ? x + 'px' : ''; e.style.top = q ? y + 'px' : ''; }
-  $('stick').firstElementChild.style.transform = s ? `translate(${s.dx * STICK}px,${-s.dy * STICK}px)` : '';
-  $('turnpad').firstElementChild.style.transform = `rotate(${-(G.roll + spinAngle() + G.turn)}rad)`;
+  if (!touch.matches) return; const s = input.stick, e = $('stick');
+  e.classList.toggle('on', !!s); e.style.left = s ? s.x + 'px' : ''; e.style.top = s ? s.y + 'px' : '';
+  e.firstElementChild.style.transform = s ? `translate(${s.dx * STICK}px,${-s.dy * STICK}px)` : '';
 }
 addEventListener('blur', () => setPause(true)); addEventListener('pagehide', saveShop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
