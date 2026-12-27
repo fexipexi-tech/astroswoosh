@@ -85,6 +85,17 @@
   .flat .item { font-size:16px; padding:5px 10px; gap:8px; } .flat .swatch { width:22px; height:22px; } .flat #shop .row { margin-top:2px; } .flat #shop .row button, .flat #settings .row button { padding:9px 28px; font-size:20px; }
   .flat #settings.on { display:grid; grid-template-columns:repeat(2,minmax(0,360px)); column-gap:32px; align-content:safe end; } .flat #settings h2, .flat #settings .row { grid-column:1/-1; }
   .flat .langs { gap:6px; margin-top:6px; } .flat .langs button { font-size:16px; padding:7px 11px; } .flat .field { margin-top:10px; font-size:17px; } .flat .big { font-size:84px; }
+  #rankcols { display:flex; flex-direction:column; gap:18px; width:100%; max-width:440px; margin-top:14px; }
+  #ranklist { list-style:none; padding:0 6px 0 0; max-height:min(calc(var(--vh)*46),560px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,227,189,.45) transparent; touch-action:pan-x pan-y; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; align-content:start; }
+  #ranklist li { display:flex; gap:12px; font-size:19px; padding:7px 14px; background:rgba(28,13,20,.68); border-radius:4px; font-variant-numeric:tabular-nums; }
+  #ranklist li i { font-style:normal; min-width:1.9em; opacity:.75; } #ranklist li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #ranklist li b { color:#ffd166; }
+  #ranklist li.me { background:var(--sand); color:var(--ink); } #ranklist li.me b { color:inherit; }
+  #rankme { font-size:19px; } .nameline { display:flex; gap:8px; margin-top:8px; } .nameline button { font-size:19px; padding:9px 18px; }
+  #hello .nameline { width:100%; max-width:440px; margin-top:18px; } #hellonote { min-height:1.45em; }
+  .nick { flex:1; min-width:0; font:inherit; font-weight:700; color:var(--sand); background:rgba(28,13,20,.68); border:1px solid rgba(255,227,189,.5); border-radius:4px; padding:9px 14px; } .nick:focus-visible { outline:3px solid var(--sand); outline-offset:2px; }
+  .panel #ranknote { font-size:16px; margin-top:8px; min-height:2.9em; }
+  #world { font-weight:700; } #world:empty { display:none; }
+  .flat #rankcols { flex-direction:row; max-width:760px; gap:26px; margin-top:8px; } .flat #ranklist { flex:1.2; min-width:0; max-height:calc(var(--vh)*100 - 150px); } .flat #ranklist li { font-size:16px; padding:5px 12px; } .flat #rankme { flex:1; min-width:0; font-size:16px; } .flat #ranks h2 { font-size:28px; } .flat #ranks { padding-right:calc(84px + var(--ir)); } .flat #ranks .row button { padding:9px 28px; font-size:20px; }
   #err { position:fixed; inset:0; display:none; place-items:center; padding:30px; font-size:22px; text-align:center; }
 </style>
 </head>
@@ -113,7 +124,23 @@
   <p data-t="intro"></p>
   <p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span data-t="steer"></span><br>
      <kbd>P</kbd> <span data-t="kPause"></span> <kbd>M</kbd> <span data-t="kMute"></span></p>
-  <div class="row"><button id="start" data-t="start"></button><button class="alt" id="toShop"><span data-t="shop"></span> <span class="purse"><i class="coin"></i><span class="wallet"></span></span></button></div>
+  <div class="row"><button id="start" data-t="start"></button><button class="alt" id="toShop"><span data-t="shop"></span> <span class="purse"><i class="coin"></i><span class="wallet"></span></span></button><button class="alt" id="toRanks" data-t="ranks"></button></div>
+</div>
+
+<div class="panel" id="hello">
+  <h2 data-t="hello"></h2>
+  <div class="nameline"><input id="firstName" class="nick" type="text" maxlength="16" autocomplete="off" spellcheck="false" aria-describedby="hellonote"></div>
+  <p id="hellonote" role="status"></p>
+  <div class="row"><button type="button" id="helloGo" data-t="go"></button></div>
+</div>
+
+<div class="panel" id="ranks">
+  <h2 data-t="ranks"></h2>
+  <div id="rankcols">
+    <ol id="ranklist" tabindex="0"></ol>
+    <div id="rankme"><label for="nick" data-t="nick"></label><div class="nameline"><input id="nick" class="nick" type="text" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" id="join" data-t="save"></button></div><p id="ranknote" role="status"></p></div>
+  </div>
+  <div class="row"><button id="ranksBack" data-t="goBack"></button><button class="alt" id="leave" data-t="leave" hidden></button></div>
 </div>
 
 <div class="panel" id="shop">
@@ -142,7 +169,8 @@
   <h2 id="overtitle"></h2>
   <div class="big" id="final">0</div>
   <p id="detail"></p>
-  <div class="row"><button id="again" data-t="again"></button><button class="alt" id="overMenu" data-t="menu"></button></div>
+  <p id="world" role="status"></p>
+  <div class="row"><button id="again" data-t="again"></button><button class="alt" id="overRanks" data-t="ranks"></button><button class="alt" id="overMenu" data-t="menu"></button></div>
 </div>
 <div id="err">Dein Browser unterstützt kein WebGL 2. Bitte nimm einen aktuellen Chrome, Edge oder Firefox.</div>
 
@@ -1116,7 +1144,7 @@ function step(dt) {
   G.t += dt;
   if (G.state === 'play') G.v += accel(G.v) * dt;
   if (G.state === 'menu') { const inShop = panel === 'shop', k = 1 - Math.exp(-3 * dt); G.orbit += dt * .10; G.zoom += ((inShop ? 7.6 : 9.6) - G.zoom) * k; G.thr += ((inShop ? .5 : 0) - G.thr) * k; }
-  if (G.state === 'dead') { G.v *= Math.exp(-3.2 * dt); G.dead += dt; if (G.dead > 1.1 && !$('over').classList.contains('on')) showOver(); }
+  if (G.state === 'dead') { G.v *= Math.exp(-3.2 * dt); G.dead += dt; if (G.dead > 1.1 && !panel) showOver(); }
   const ds = G.v * dt; G.s += ds;
   while (G.nextRow < G.s + VIEW + 40 + 700 * viewOpen(G.s)) addRow();
 
@@ -1392,6 +1420,14 @@ Object.entries({
   it: ['Negozio', 'Vernice', 'Motore', 'Potenziamenti', 'Attivo', 'Scegli', 'Al massimo', 'Agilità', 'Scudo iniziale', 'Indietro', n => `Ti mancano ${n} monete.`, n => `Monete raccolte: ${n}.`, 'Raccogli monete e spendile nel negozio.'],
 }).forEach(([l, [shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned, hint]]) => { Object.assign(LANGS[l], { shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned }); LANGS[l].intro += ' ' + hint; });
 for (const [l, b] of Object.entries({ de: ['Canyon', 'Ausgetrockneter Canyon', 'Wüste', 'Offenes Meer'], en: ['Canyon', 'Dried-up canyon', 'Desert', 'Open sea'], es: ['Cañón', 'Cañón seco', 'Desierto', 'Mar abierto'], fr: ['Canyon', 'Canyon asséché', 'Désert', 'Pleine mer'], it: ['Canyon', 'Canyon prosciugato', 'Deserto', 'Mare aperto'] })) LANGS[l].biomes = b;
+Object.entries({
+  de: ['Weltrangliste', 'Dein Name in der Rangliste', 'Speichern', 'Eintrag löschen', 'Lädt …', 'Noch keine Einträge. Hol dir Platz 1!', 'Keine Verbindung zur Rangliste.', 'Name und Rekord sind für alle sichtbar. Nimm am besten einen Spitznamen.', 'Der Name braucht 2 bis 16 Zeichen.', n => `Weltrang: Platz ${n}`, 'Gespeichert. Flieg los, dann stehst du in der Liste.', 'Dein Eintrag ist gelöscht.'],
+  en: ['World ranking', 'Your name in the ranking', 'Save', 'Delete entry', 'Loading …', 'No entries yet. Grab first place!', 'Cannot reach the ranking.', 'Everyone can see your name and best score. A nickname works best.', 'The name needs 2 to 16 characters.', n => `World rank: ${n}`, 'Saved. Take off to appear in the list.', 'Your entry has been deleted.'],
+  es: ['Clasificación mundial', 'Tu nombre en la clasificación', 'Guardar', 'Borrar entrada', 'Cargando …', 'Aún no hay nadie. ¡Consigue el primer puesto!', 'Sin conexión con la clasificación.', 'Todos pueden ver tu nombre y tu récord. Mejor usa un apodo.', 'El nombre necesita de 2 a 16 caracteres.', n => `Puesto mundial: ${n}`, 'Guardado. Despega para aparecer en la lista.', 'Tu entrada se ha borrado.'],
+  fr: ['Classement mondial', 'Ton nom dans le classement', 'Enregistrer', 'Supprimer mon score', 'Chargement …', 'Personne pour l’instant. Prends la première place !', 'Classement inaccessible.', 'Ton nom et ton record sont visibles par tous. Choisis plutôt un pseudo.', 'Le nom doit avoir de 2 à 16 caractères.', n => `Rang mondial : ${n}`, 'Enregistré. Décolle pour apparaître dans la liste.', 'Ton score a été supprimé.'],
+  it: ['Classifica mondiale', 'Il tuo nome in classifica', 'Salva', 'Elimina voce', 'Caricamento …', 'Ancora nessuno. Conquista il primo posto!', 'Classifica non raggiungibile.', 'Nome e record sono visibili a tutti. Meglio usare un soprannome.', 'Il nome deve avere da 2 a 16 caratteri.', n => `Posizione mondiale: ${n}`, 'Salvato. Decolla per comparire in classifica.', 'La tua voce è stata eliminata.'],
+}).forEach(([l, [ranks, nick, save, leave, loading, empty, offline, privacy, badName, world, saved, left]]) => Object.assign(LANGS[l], { ranks, nick, save, leave, loading, empty, offline, privacy, badName, world, saved, left }));
+for (const [l, [hello, go]] of Object.entries({ de: ['Wie heißt du?', 'Weiter'], en: ['What’s your name?', 'Continue'], es: ['¿Cómo te llamas?', 'Continuar'], fr: ['Comment t’appelles-tu ?', 'Continuer'], it: ['Come ti chiami?', 'Continua'] })) Object.assign(LANGS[l], { hello, go });
 const opts = (() => {
   let o = {}; try { o = JSON.parse(localStorage.getItem('spacerace.settings')) || {}; } catch {}
   const sys = (navigator.language || 'de').slice(0, 2), vol = (v, d) => typeof v === 'number' ? clamp(v, 0, 100) : d;
@@ -1533,7 +1569,7 @@ const sound = {
 /* ---------- Ablauf und Eingabe ---------- */
 const fmt = n => n.toLocaleString(tr('loc'));
 let paused = false, panel = 'menu', settingsFrom = 'menu';
-const PANELS = ['menu', 'settings', 'pause', 'over', 'shop'];
+const PANELS = ['menu', 'settings', 'pause', 'over', 'shop', 'ranks', 'hello'];
 const show = id => { panel = id; for (const p of PANELS) $(p).classList.toggle('on', p === id); canvas.classList.toggle('flying', !id); if (id) { if (locked()) document.exitPointerLock(); $(id).querySelector('.row button').focus({ preventScroll: true }); $(id).scrollTop = 0; } };
 /* Im Flug hält der Browser die Maus im Spiel fest, ein Klick kann also kein anderes Fenster treffen. In Menüs ist sie frei. */
 const locked = () => document.pointerLockElement === canvas;
@@ -1568,6 +1604,94 @@ function showOver() {
   $('final').textContent = fmt(s);
   $('detail').textContent = tr('detail')(fmt(Math.floor(G.s)), Math.round(G.t), G.near) + (rec ? '' : ' ' + tr('yourBest')(fmt(best))) + ' ' + tr('earned')(fmt(G.got));
   $('hud').classList.add('off'); show('over');
+  $('world').textContent = ''; if (me.name) sendBest().then(() => online.rank(best)).then(n => { if (panel === 'over') $('world').textContent = tr('world')(fmt(n)); }).catch(() => {});
+}
+
+/* ---------- Weltrangliste (Firebase: anonyme Anmeldung + Firestore, direkt über die Web-Schnittstelle) ----------
+   Der Schlüssel ist kein Geheimnis, er benennt nur das Projekt. Was erlaubt ist, legen die Regeln der Datenbank fest. */
+const FB = { key: 'AIzaSyDF9EQtAnJqwtSznYsSGNfPmMGV77jatio', project: 'astroswoosh-557fc' };
+const me = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('spacerace.rank')) || {}; } catch {} return { name: '', uid: '', refresh: '', sent: 0, ...o }; })();
+const saveMe = () => { try { localStorage.setItem('spacerace.rank', JSON.stringify(me)); } catch {} };
+const online = {
+  token: '', until: 0,
+  docs: `projects/${FB.project}/databases/(default)/documents`,
+  async call(url, body, auth) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + auth } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout?.(10000) });
+    if (!r.ok) throw Object.assign(new Error('Rangliste ' + r.status), { status: r.status }); return r.json();
+  },
+  store(cmd, body, auth) { return this.call(`https://firestore.googleapis.com/v1/${this.docs}:${cmd}`, body, auth); },
+  // Jedes Gerät bekommt einmalig ein namenloses Konto und darf damit nur seinen eigenen Eintrag ändern
+  async login() {
+    if (this.token && Date.now() < this.until) return this.token;
+    let id, sec;
+    if (me.refresh) try {
+      const a = await this.call('https://securetoken.googleapis.com/v1/token?key=' + FB.key, { grant_type: 'refresh_token', refresh_token: me.refresh });
+      id = a.id_token; me.refresh = a.refresh_token; me.uid = a.user_id; sec = a.expires_in;
+    } catch (e) { if (e.status !== 400) throw e; }
+    if (!id) { const a = await this.call('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.key, { returnSecureToken: true }); id = a.idToken; me.refresh = a.refreshToken; me.uid = a.localId; me.sent = 0; sec = a.expiresIn; }
+    saveMe(); this.token = id; this.until = Date.now() + (sec - 120) * 1000; return id;
+  },
+  async send(name, s) {
+    const t = await this.login();
+    await this.store('commit', { writes: [{ update: { name: `${this.docs}/scores/${me.uid}`, fields: { name: { stringValue: name }, score: { integerValue: String(s) } } }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }, t);
+  },
+  async remove() { const t = await this.login(); await this.store('commit', { writes: [{ delete: `${this.docs}/scores/${me.uid}` }] }, t); },
+  async top() {
+    const r = await this.store('runQuery', { structuredQuery: { from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: 50 } });
+    return r.filter(x => x.document).map(({ document: d }) => ({ uid: d.name.split('/').pop(), name: d.fields.name.stringValue, score: +d.fields.score.integerValue }));
+  },
+  // Platz = Anzahl der besseren Einträge + 1
+  async rank(s) {
+    const r = await this.store('runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'scores' }], where: { fieldFilter: { field: { fieldPath: 'score' }, op: 'GREATER_THAN', value: { integerValue: String(s) } } } }, aggregations: [{ alias: 'n', count: {} }] } });
+    return +r[0].result.aggregateFields.n.integerValue + 1;
+  },
+};
+// Schickt den Rekord nur, wenn er noch nicht oben steht. Ohne Netz bleibt er vorgemerkt und geht beim nächsten Mal raus
+let sending = Promise.resolve();
+function sendBest() {
+  return sending = sending.catch(() => {}).then(async () => { const s = best, name = me.name; if (!name || s < 1 || s <= me.sent) return; await online.send(name, s); me.sent = s; saveMe(); });
+}
+let ranksFrom = 'menu', ranksRun = 0;
+const rankNote = k => { $('ranknote').textContent = tr(k); };
+function openRanks() { ranksFrom = panel; $('nick').value = me.name; $('nick').readOnly = touch.matches; $('leave').hidden = !me.name; rankNote('privacy'); show('ranks'); loadRanks(); }
+function closeRanks() { show(ranksFrom); $(ranksFrom === 'menu' ? 'toRanks' : 'overRanks').focus(); }
+async function loadRanks() {
+  const run = ++ranksRun, box = $('ranklist'), row = (place, name, s, mine) => { const li = document.createElement('li'); if (mine) li.className = 'me'; for (const [t, x] of [['i', place], ['span', name], ['b', s]]) { const e = document.createElement(t); e.textContent = x; li.append(e); } box.append(li); return li; };
+  const say = k => { box.replaceChildren(); const li = document.createElement('li'); li.textContent = tr(k); box.append(li); };
+  if (!box.childElementCount || !box.querySelector('b')) say('loading');
+  let sent = true; try { await sendBest(); } catch { sent = false; }
+  try {
+    const list = await online.top(), inside = list.some(x => x.uid === me.uid), place = !inside && me.name && best ? await online.rank(best) : 0;
+    if (run !== ranksRun) return sent; if (!list.length && !me.name) { say('empty'); return sent; }
+    box.replaceChildren(); let p = 0, mine;
+    list.forEach((x, i) => { if (!i || x.score < list[i - 1].score) p = i + 1; const li = row(fmt(p), x.name, fmt(x.score), x.uid === me.uid); if (x.uid === me.uid) mine = li; });
+    if (!inside && me.name) mine = row(place ? fmt(place) : '–', me.name, fmt(best), true);       // der eigene Rekord steht immer in der Liste
+    if (mine) box.scrollTop = mine.offsetTop - box.offsetTop - box.clientHeight / 2;
+  } catch { if (run === ranksRun) { say('offline'); if (me.name) row('–', me.name, fmt(best), true); } return false; }
+  return sent;
+}
+function takeName(text) {
+  const name = text.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16).trim();
+  if (name.length < 2) { sound.deny(); return false; }
+  if (name !== me.name) me.sent = 0; me.name = name; saveMe(); return true;
+}
+/* Ohne Namen geht es nicht los: Diese Abfrage kommt beim ersten Öffnen und nach dem Löschen des Eintrags */
+function askName(note) { show('hello'); $('firstName').value = ''; $('firstName').readOnly = touch.matches; $('hellonote').textContent = tr(note); if (!touch.matches) $('firstName').focus({ preventScroll: true }); }
+function helloDone() {
+  if (touch.matches && !$('firstName').value) { askPrompt($('firstName'), helloDone); return; }
+  if (!takeName($('firstName').value)) { $('hellonote').textContent = tr('badName'); return; }
+  toMenu(); sendBest().catch(() => {});
+}
+// Am Handy würde die Tastatur das quer liegende Spiel verdecken, dort fragt ein eigenes Fenster nach dem Namen
+function askPrompt(field, done) { const n = prompt(tr('nick'), field.value); if (n !== null && n.trim()) { field.value = n; done(); } }
+async function join() {
+  if (!takeName($('nick').value)) { rankNote('badName'); return; }
+  $('nick').value = me.name; $('leave').hidden = false;
+  const ok = await loadRanks(); rankNote(!ok ? 'offline' : best < 1 ? 'saved' : 'privacy');
+}
+async function leave() {
+  try { await sending.catch(() => {}); if (me.uid) await online.remove(); } catch { rankNote('offline'); return; }
+  me.name = ''; me.sent = 0; saveMe(); toMenu(); askName('left');
 }
 
 /* ---------- Shop-Oberfläche ---------- */
@@ -1623,6 +1747,12 @@ $('mute').onclick = () => { toggleMute(); if (!panel) $('mute').blur(); };
 $('start').onclick = $('again').onclick = start; $('resume').onclick = () => setPause(false);
 $('toSettings').onclick = $('pauseSettings').onclick = openSettings; $('back').onclick = closeSettings;
 $('pauseMenu').onclick = $('overMenu').onclick = toMenu; $('toShop').onclick = openShop; $('shopBack').onclick = closeShop;
+$('toRanks').onclick = $('overRanks').onclick = openRanks; $('ranksBack').onclick = closeRanks; $('join').onclick = join; $('leave').onclick = leave;
+$('nick').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('join').click(); } else if (e.key === 'Escape') closeRanks(); });
+$('nick').addEventListener('click', () => { if (touch.matches) askPrompt($('nick'), join); });
+$('firstName').addEventListener('click', () => { if (touch.matches) askPrompt($('firstName'), helloDone); });
+$('firstName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('helloGo').click(); } });
+$('helloGo').onclick = helloDone;
 canvas.addEventListener('pointerdown', skipLift);
 /* Jeder Knopf wird beim Klick kurz kleiner, federt zurück und löst dann erst aus, sonst wäre die Bewegung beim Wechsel der Ansicht nie zu sehen */
 let pressed = null, passClick = false;
@@ -1643,6 +1773,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMute();
   else if (G.state === 'launch' && (e.code === 'Space' || e.code === 'Enter')) { skipLift(); e.preventDefault(); }
   else if (panel === 'shop') { if (e.code === 'Escape') closeShop(); }
+  else if (panel === 'ranks') { if (e.code === 'Escape') closeRanks(); }
   else if (panel === 'settings') { if (e.code === 'Escape') closeSettings(); }
   else if (e.code === 'KeyP' || e.code === 'Escape') setPause(!paused);
   else if ((e.code === 'Space' || e.code === 'Enter') && !e.target.closest?.('button')) {   // fokussierte Knöpfe lösen selbst aus
@@ -1676,6 +1807,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 reset('menu'); applyOpts();
+if (me.name) sendBest().catch(() => {}); else askName('privacy');      // ein noch nicht übertragener Rekord wird beim Öffnen nachgereicht
 requestAnimationFrame(frame);
 </script>
 </body>
