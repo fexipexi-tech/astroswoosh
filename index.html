@@ -20,6 +20,12 @@
   .hud { position:fixed; inset:0; pointer-events:none; text-shadow:0 1px 10px rgba(28,13,20,.75);
     padding:max(18px,var(--it)) calc(24px + var(--ir)) max(18px,var(--ib)) calc(24px + var(--il)); transition:opacity .3s; }
   .hud.off { opacity:0; }
+  /* Handy: links Steuerkreis, rechts Drehkreis. Sie liegen dort, wo der Daumen aufsetzt */
+  .thumb { display:none; position:absolute; width:124px; height:124px; margin:-62px 0 0 -62px; border-radius:50%; border:2px solid rgba(255,227,189,.5); background:rgba(28,13,20,.28); opacity:.75; }
+  .thumb.on { opacity:1; border-color:var(--sand); }
+  @media (pointer:coarse) { canvas.flying ~ .hud .thumb { display:grid; place-items:center; } }
+  #stick { left:calc(106px + var(--il)); top:calc(var(--vh)*100 - 92px - var(--ib)); } #turnpad { left:calc(var(--vw)*100 - 106px - var(--ir)); top:calc(var(--vh)*100 - 92px - var(--ib)); }
+  #stick i { width:54px; height:54px; border-radius:50%; background:var(--sand); opacity:.85; }
   #score { font-size:clamp(44px,calc(var(--vw)*8),84px); line-height:.9; font-weight:700; font-variant-numeric:tabular-nums; }
   .sub { font-size:17px; margin-top:6px; }
   #speedbox { position:absolute; right:calc(88px + var(--ir)); top:max(18px,var(--it)); text-align:right; }
@@ -110,6 +116,8 @@
   <div class="sub purse"><i class="coin"></i><span id="coins">0</span></div>
   <div id="speedbox"><div id="speed">0</div><div class="sub">km/h</div><div class="sub" id="shield" data-t="shieldOn"></div></div>
   <div id="toast" role="status"></div>
+  <div class="thumb" id="stick"><i></i></div>
+  <div class="thumb" id="turnpad"><svg viewBox="0 0 100 100" width="100" height="100" fill="currentColor" aria-hidden="true"><path d="M4 54 40 44a11 11 0 0 1 20 0l36 10v4L62 58a13 13 0 0 1-24 0L4 58z"/><path d="M48 22h4v16h-4z"/></svg></div>
 </div>
 
 <button id="mute" type="button" aria-label="Ton ausschalten">
@@ -189,7 +197,7 @@ const START_SPEED = 48;      // Einheiten (= Meter = Punkte) pro Sekunde
 // Tempozuwachs pro Sekunde: zügig bis etwa 900 km/h, dann lange fast gleichbleibend, ab etwa 1.300 km/h wieder etwas mehr, ohne Obergrenze
 const accel = v => .95 - .73 * smooth((v - 66) / 12) + .33 * smooth((v - 105) / 20);
 const VIEW = 600;            // Sichtweite
-const LIM_U = 12, LIM_LO = 1.3, LIM_HI = 15;   // Flugbereich im Canyon
+const LIM_LO = 1.3, LIM_HI = 15;   // tiefste und höchste Flughöhe, seitlich begrenzt der Fels
 const SHIP = { x: 1.45, y: 0.42, z: 1.7 };     // halbe Trefferbox
 const SECTOR = 2000;
 const NEAR_BONUS = 50;
@@ -226,7 +234,7 @@ const TRIP = 9200, DRY = [1400, 4900, 200], DESERT = [2700, 4600, 300], SEA = [6
 const span = (s, [a, b, w]) => { if (s < 0) return 0; s %= TRIP; return smooth((s - a) / w) * (1 - smooth((s - b) / w)); };
 const dryAt = s => span(s, DRY), desertAt = s => span(s, DESERT), seaAt = s => span(s, SEA), openAt = s => Math.max(desertAt(s), seaAt(s));
 // Breite der Strecke: 0 = Canyon, 1 = volle Breite. Öffnet sich erst, wenn die Wände weg sind, und schließt sich rechtzeitig davor
-const wideAt = s => Math.max(span(s, [DESERT[0] + 260, DESERT[1] - 400, 300]), span(s, [SEA[0] + 260, SEA[1] - 400, 300])), limU = s => lerp(LIM_U, 25, wideAt(s));
+const wideAt = s => Math.max(span(s, [DESERT[0] + 260, DESERT[1] - 400, 300]), span(s, [SEA[0] + 260, SEA[1] - 400, 300]));
 // vor und in offenem Gelände läuft die Strecke auf Meereshöhe
 const flatAt = s => Math.max(span(s, [DESERT[0] - 420, DESERT[1] + 320, 400]), span(s, [SEA[0] - 420, SEA[1] + 320, 400]));
 const biomeAt = s => { s = Math.max(0, s) % TRIP; return s < DRY[0] ? 0 : s < DESERT[0] ? 1 : s < DESERT[1] + 200 ? 2 : s < SEA[0] ? 0 : s < SEA[1] + 200 ? 3 : 0; };
@@ -1091,7 +1099,7 @@ function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
     camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, aim: 0, aimV: 0, aimA: 0, boost: false, skip: false, hurry: 0,
-    roll: 0, rollV: 0, lean: 0, room: 9, clear: 3, climb: 0, spinT: 1, spinDir: 1, spinAt: -9, nose: 0, noseV: 0, lift: 0, slip: 0 };
+    roll: 0, rollV: 0, lean: 0, room: 9, clear: 3, climb: 0, turn: 0, turnTo: 0, turnAt: -9, scrape: -9, spinT: 1, spinDir: 1, spinAt: -9, nose: 0, noseV: 0, lift: 0, slip: 0 };
   if (state !== 'play') Object.assign(G, { s: -PARK, v: 0, y: PARK_Y, thr: 0, gear: 1, orbit: .62 });                 // im Hangar
 }
 const score = () => Math.max(0, Math.floor(G.s)) + G.bonus;
@@ -1171,6 +1179,8 @@ function addRow() {
     }
   }
   if (wet) for (const o of G.obs) if (o.s === s) o.rub = null;         // im Wasser liegt kein Geröll
+  // Felssporne an den Rändern, damit dicht an der Wand kein freier Weg entsteht
+  if (!wild && n > 2) for (const d of [-1, 1]) if (Math.random() < .3) { const edge = Math.max(12, d * gx + CX + .5) + rnd(0, 2); box(d * (edge + 46) / 2, 13, (46 - edge) / 2, 22, 3, M.wall); last().ry = d < 0 ? Math.PI : 0; rubble(last(), d * (edge + 2), 2.5); }
   G.gx = gx; G.gy = gy; G.rows.push({ s, gx, gy });
   // Münzspur entlang des freien Wegs zwischen zwei Reihen
   const from = prev ? prev.s : 40; if (Math.random() < .62) { const m = 5 + (Math.random() * 4 | 0); for (let i = 0; i < m; i++) { const t = lerp(.24, .80, i / (m - 1)); G.coins.push({ s: lerp(from, s, t), u: lerp(px, gx, smooth(t)), y: lerp(py, gy, smooth(t)) }); } }
@@ -1178,21 +1188,38 @@ function addRow() {
   G.nextRow += vAt * T;
 }
 
-const input = { l: 0, r: 0, u: 0, d: 0, drag: null };
+const input = { l: 0, r: 0, u: 0, d: 0, stick: null, pad: null, hold: false };       // stick: Steuerkreis, pad: Drehkreis am Handy, hold: Maustaste gehalten
 function steer() {
   if (G.state !== 'play') return [0, 0];
-  if (input.drag && (input.l || input.r || input.u || input.d)) { input.drag.tu = G.u; input.drag.ty = G.y; }          // Tasten gehen vor, ein Klick stört sie nicht
-  else if (input.drag) return [clamp((input.drag.tu - G.u) * .45, -1, 1), clamp((input.drag.ty - G.y) * .45, -1, 1)];
+  if (input.stick && !(input.l || input.r || input.u || input.d)) return [input.stick.ax, input.stick.ay];
   return [input.r - input.l, input.u - input.d];
 }
+/* Den Jet von Hand um die Längsachse drehen (Maus oder rechter Daumen), positiv = rechtsherum.
+   Hochkant ist er schmal und passt durch enge Lücken. Ohne Eingabe richtet er sich von selbst wieder auf. */
+function turnBy(a) { if (G.state === 'play' && !paused) { G.turnTo -= a; G.turnAt = G.t; } }
+
+/* Felswand neben dem Schiff: Querschnitte im Abstand von 2 m, einmal berechnet und gemerkt */
+const wallLines = new Map();
+function wallAt(g, side, y) {                                        // Abstand der Wand von der Mitte auf Höhe y
+  const key = g * 2 + (side > 0 ? 1 : 0); let l = wallLines.get(key); if (!l) { canyonLine(g * 2, side, l = []); wallLines.set(key, l); }
+  for (let j = 1; j < l.length; j++) if (l[j][1] > y) { const a = l[j - 1], b = l[j]; return Math.abs(lerp(a[0], b[0], clamp((y - a[1]) / (b[1] - a[1] || 1), 0, 1))); }
+  return 99;
+}
+function sideLimit(side) {
+  const t = G.roll + G.turn, s = Math.abs(Math.sin(t)), pad = .35 + 2.1 * Math.abs(Math.cos(t)) + .5 * s, y = Math.max(1.1, G.y - .3 - 1.7 * s); let lim = 99;
+  // Vorsprünge weiter vorn zählen schon ein wenig mit, so gleitet das Schiff an ihnen vorbei statt zu springen
+  for (let g = Math.max(0, Math.ceil((G.s - 4) / 2)); g * 2 < G.s + 40; g++) lim = Math.min(lim, wallAt(g, side, y) - pad + Math.max(0, g * 2 - G.s - 3) * .12);
+  return clamp(lim, 10, lerp(30, 25, openAt(G.s)));
+}
+
 /* Abstand Schiff <-> Hindernis in der Querschnittsebene, negativ = Treffer */
 function gapTo(o) {
-  const dx = Math.abs(o.u - G.u), dy = Math.abs(o.y - G.y);
+  const dx = Math.abs(o.u - G.u), dy = Math.abs(o.y - G.y), c = Math.abs(Math.cos(G.turn)), s = Math.abs(Math.sin(G.turn)), hx = SHIP.x * c + SHIP.y * s, hy = SHIP.y * c + SHIP.x * s;     // von Hand gedreht dreht sich die Trefferbox mit
   if (o.box) {
-    const inset = h => h - Math.min(h * .1, .9), a = dx - inset(o.box[0]) - SHIP.x, b = dy - inset(o.box[1]) - SHIP.y;
+    const inset = h => h - Math.min(h * .1, .9), a = dx - inset(o.box[0]) - hx, b = dy - inset(o.box[1]) - hy;
     return a < 0 && b < 0 ? Math.max(a, b) : Math.hypot(Math.max(a, 0), Math.max(b, 0));
   }
-  return Math.hypot(Math.max(dx - SHIP.x, 0), Math.max(dy - SHIP.y, 0)) - o.r * .88;
+  return Math.hypot(Math.max(dx - hx, 0), Math.max(dy - hy, 0)) - o.r * .88;
 }
 const burst = (n, s, u, y, col, power, size, life = 1) => { if (G.bursts.length < 12) G.bursts.push({ n, s, u, y, col, power, size, life }); };
 function toast(text) { const e = $('toast'); e.textContent = text; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
@@ -1204,7 +1231,7 @@ function hit(o) {
     G.shield = false; G.inv = 1.4; burst(60, G.s, G.u, G.y, [.4, .9, 1], 26, 1.4); sound.shieldDown(); toast(tr('shieldLost')); return;
   }
   burst(130, G.s, G.u, G.y, [1, .55, .2], 34, 3, 1.5); burst(50, G.s, G.u, G.y, [1, .9, .7], 16, 4.5, .8);
-  sound.crash(); G.state = 'dead'; G.dead = 0; input.drag = null;
+  sound.crash(); G.state = 'dead'; G.dead = 0; noInput();
 }
 
 /* Fernsicht: 0 im Canyon, 1 in offener Landschaft, öffnet sich kurz vor dem Ausgang */
@@ -1220,6 +1247,8 @@ function bank(dt) {
   // Flügel flacher halten, wenn Boden oder ein Felsbalken dicht über oder unter dem Schiff liegt
   let room = G.y + .9;
   for (const o of G.obs) if (o.box && o.s > G.s - 4 && o.s < G.s + 4 + G.v * .4 && Math.abs(o.u - G.u) < o.box[0] + 1) room = Math.min(room, Math.abs(o.y - G.y) - o.box[1]);
+  if (input.hold || input.pad) G.turnAt = G.t; if (G.t - G.turnAt > .8) G.turnTo += (Math.round(G.turnTo / 6.2831853) * 6.2831853 - G.turnTo) * (1 - Math.exp(-3.5 * dt));
+  G.turn += (G.turnTo - G.turn) * (1 - Math.exp(-16 * dt)); want *= 1 - .8 * Math.abs(Math.sin(G.turn / 2));       // von Hand gedreht: eigene Schräglage zurücknehmen
   G.room = room; if (G.spinT < 1) G.spinT = Math.min(1, G.spinT + dt / ROLL_TIME);
   // Platz über und unter dem Schiff weich nachführen: Taucht ein Balken auf oder ist er vorbei, springt die Haltung nicht
   const free = Math.min(room, 3); G.clear += (free - G.clear) * (1 - Math.exp(-(free < G.clear ? 9 : 3) * dt));
@@ -1256,7 +1285,11 @@ function step(dt) {
     const [ax, ay] = steer(), m = latSpeed(), k = 1 - Math.exp(-10 * dt);
     G.vu += (ax * m - G.vu) * k; G.vy += (ay * m * .8 - G.vy) * k;
     G.u += G.vu * dt; G.y += G.vy * dt;
-    const lu = limU(G.s); if (Math.abs(G.u) > lu) { G.u = Math.sign(G.u) * lu; G.vu = 0; }
+    if (G.state === 'play') {                                          // seitlich geht es bis an die Felswand, dort schrammt das Schiff entlang
+      const d = G.u < 0 ? -1 : 1, lu = sideLimit(d);
+      if (G.u * d > lu) { if (G.vu * d > 3 && openAt(G.s) < .5 && G.t - G.scrape > .07) { G.scrape = G.t; const t = G.roll + G.turn; burst(2, G.s, G.u + d * (.3 + 2 * Math.abs(Math.cos(t))), G.y - .3 - 1.2 * Math.abs(Math.sin(t)), [1, .7, .3], 9, 1, .5); G.shake = Math.max(G.shake, .10); sound.scrape(d); } G.u = d * lu; G.vu = 0; }
+      for (const k of wallLines.keys()) if (k < G.s - 18 || k > G.s + 44) wallLines.delete(k);
+    }
     if (G.y < LIM_LO) { G.y = LIM_LO; G.vy = 0; }
     if (G.y > LIM_HI) { G.y = LIM_HI; G.vy = 0; }
   }
@@ -1289,7 +1322,7 @@ function step(dt) {
   const old = G.s - 25;
   G.obs = G.obs.filter(o => o.s > old); G.orbs = G.orbs.filter(o => o.s > old && !o.got); G.rows = G.rows.filter(r => r.s > old); G.coins = G.coins.filter(c => c.s > G.s - 8 && !c.got);
   G.inv = Math.max(0, G.inv - dt); G.shake *= Math.exp(-3.5 * dt);
-  const k = 1 - Math.exp(-7 * dt); G.camU += (G.u * .82 - G.camU) * k; G.camY += (G.y * .82 + 1 - G.camY) * k;
+  const k = 1 - Math.exp(-7 * dt); G.camU += (G.u * .82 - G.camU) * k; if (G.state === 'play' && G.s > 20) { const d = G.camU < 0 ? -1 : 1, g = Math.round((G.s - 10.5) / 2); G.camU = d * Math.min(Math.abs(G.camU), Math.max(8, Math.min(wallAt(g - 1, d, G.camY + 1), wallAt(g, d, G.camY + 1), wallAt(g + 1, d, G.camY + 1)) - 1.5)); } G.camY += (G.y * .82 + 1 - G.camY) * k;
   const bio = biomeAt(G.s); if (bio !== G.biome) { G.biome = bio; if (G.state === 'play') { toast(tr('biomes')[bio]); sound.sector(); } }
   const sec = Math.floor(G.s / SECTOR);
   if (sec > G.sector) { G.sector = sec; if (G.state === 'play') { toast(tr('sector') + ' ' + (sec + 1)); sound.sector(); } }
@@ -1369,7 +1402,7 @@ function draw() {
   if (inside) { const p = at(0, 0, 0); add(hangar.rock, p, 0, 0, 0, one, 1); add(hangar.metal, p, 0, 0, 0, one, 5); }
   for (const c of G.coins) if (c.s < G.s + 330) add(M.coin, at(c.s, c.u, c.y), G.t * 3 + c.s * .12, 0, 0, [.72, .72, .72], 5, c.s < G.s + 120);
   for (const o of G.orbs) { const z = 1 + Math.sin(G.t * 5) * .1; add(M.orb, at(o.s, o.u, o.y), G.t * 2, G.t, 0, [z, z, z], 3, false); }
-  const alive = G.state !== 'dead', roll = G.roll + spinAngle(), pitch = G.nose;
+  const alive = G.state !== 'dead', roll = G.roll + spinAngle() + G.turn, pitch = G.nose;
   const yaw = -Math.atan(slope(pathX, G.s)) - G.slip * .006, shipP = pitch + Math.atan(slope(pathY, G.s)), shipM = model(at(G.s, G.u, G.y), yaw, shipP, roll, one);
   if (alive && !(G.inv > 0 && G.inv < 5 && Math.sin(G.t * 40) > .3)) { add(M.ship, at(G.s, G.u, G.y), yaw, shipP, roll, one, 3); if (G.gear > .02) add(hangar.gear, at(G.s, G.u, G.y - .02), yaw, shipP, roll, [1, G.gear, 1], 3); }
 
@@ -1489,35 +1522,35 @@ function adapt(ms) {
 const LANGS = {
   de: { name: 'Deutsch', loc: 'de-DE', best: 'Rekord', shieldOn: 'Schild aktiv',
     intro: 'Flieg so weit du kannst durch den Canyon. Jeder Meter zählt einen Punkt, und du wirst immer schneller.',
-    steer: 'oder Pfeiltasten zum Steuern, oder mit gedrückter Maustaste ziehen. Zweimal schnell A oder D macht eine Rolle.', swipe: 'Zieh mit dem Finger, um zu steuern. Ein schneller Wisch zur Seite macht eine Rolle. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
+    steer: 'oder Pfeiltasten zum Steuern. Mit der Maus drehst du den Jet, eine gedrückte Maustaste hält ihn gedreht. Zweimal schnell A oder D macht eine Rolle.', swipe: 'Linker Daumen steuert, rechter Daumen dreht den Jet. Hochkant passt er durch enge Lücken. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
     start: 'Losfliegen', settings: 'Einstellungen', pause: 'Pause', resume: 'Weiterfliegen', menu: 'Hauptmenü', again: 'Nochmal fliegen',
     language: 'Sprache', music: 'Musik', sfx: 'Effekte', back: 'Fertig', mute: 'Ton ausschalten', unmute: 'Ton einschalten',
     crashed: 'Abgestürzt', record: 'Neuer Rekord!', close: 'Knapp!', shieldLost: 'Schild verloren', shieldGot: 'Schild geladen', sector: 'Sektor',
     detail: (m, t, n) => `${m} Meter in ${t} Sekunden, ${n}-mal knapp vorbei.`, yourBest: b => `Dein Rekord: ${b}.` },
   en: { name: 'English', loc: 'en-GB', best: 'Best', shieldOn: 'Shield active',
     intro: 'Fly as far as you can through the canyon. Every metre scores a point, and you keep getting faster.',
-    steer: 'or arrow keys to steer, or hold the mouse button and drag. Double-tap A or D to roll.', swipe: 'Drag with your finger to steer. A quick sideways swipe does a roll. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
+    steer: 'or arrow keys to steer. Move the mouse to turn the jet, hold a button to keep it turned. Double-tap A or D to roll.', swipe: 'Left thumb steers, right thumb turns the jet. On its side it fits through tight gaps. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
     start: 'Take off', settings: 'Settings', pause: 'Paused', resume: 'Keep flying', menu: 'Main menu', again: 'Fly again',
     language: 'Language', music: 'Music', sfx: 'Effects', back: 'Done', mute: 'Turn sound off', unmute: 'Turn sound on',
     crashed: 'You crashed', record: 'New record!', close: 'Close one!', shieldLost: 'Shield lost', shieldGot: 'Shield charged', sector: 'Sector',
     detail: (m, t, n) => `${m} metres in ${t} seconds, near misses: ${n}.`, yourBest: b => `Your best: ${b}.` },
   es: { name: 'Español', loc: 'es-ES', best: 'Récord', shieldOn: 'Escudo activo',
     intro: 'Vuela lo más lejos que puedas por el cañón. Cada metro vale un punto y vas cada vez más rápido.',
-    steer: 'o las flechas para dirigir, o arrastra con el botón del ratón pulsado. Pulsa A o D dos veces rápido para girar.', swipe: 'Arrastra el dedo para dirigir. Desliza rápido hacia un lado para girar. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
+    steer: 'o las flechas para dirigir. Con el ratón giras la nave; mantén el botón para dejarla girada. Pulsa A o D dos veces rápido para una vuelta.', swipe: 'El pulgar izquierdo dirige, el derecho gira la nave. De lado cabe por huecos estrechos. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
     start: 'Despegar', settings: 'Ajustes', pause: 'Pausa', resume: 'Seguir volando', menu: 'Menú principal', again: 'Volar otra vez',
     language: 'Idioma', music: 'Música', sfx: 'Efectos', back: 'Listo', mute: 'Desactivar sonido', unmute: 'Activar sonido',
     crashed: 'Te has estrellado', record: '¡Nuevo récord!', close: '¡Por poco!', shieldLost: 'Escudo perdido', shieldGot: 'Escudo cargado', sector: 'Sector',
     detail: (m, t, n) => `${m} metros en ${t} segundos, pasadas rozando: ${n}.`, yourBest: b => `Tu récord: ${b}.` },
   fr: { name: 'Français', loc: 'fr-FR', best: 'Record', shieldOn: 'Bouclier actif',
     intro: 'Vole le plus loin possible dans le canyon. Chaque mètre rapporte un point et tu vas de plus en plus vite.',
-    steer: 'ou les flèches pour piloter, ou glisse en maintenant le bouton de la souris. Deux appuis rapides sur A ou D : tonneau.', swipe: 'Fais glisser ton doigt pour piloter. Un geste rapide sur le côté : tonneau. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
+    steer: 'ou les flèches pour piloter. La souris incline le jet, garde le bouton enfoncé pour le maintenir. Deux appuis rapides sur A ou D : tonneau.', swipe: 'Le pouce gauche pilote, le droit incline le jet. Sur la tranche, il passe dans les espaces étroits. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
     start: 'Décoller', settings: 'Réglages', pause: 'Pause', resume: 'Continuer', menu: 'Menu principal', again: 'Rejouer',
     language: 'Langue', music: 'Musique', sfx: 'Effets', back: 'Terminé', mute: 'Couper le son', unmute: 'Activer le son',
     crashed: 'Tu t’es écrasé', record: 'Nouveau record !', close: 'De justesse !', shieldLost: 'Bouclier perdu', shieldGot: 'Bouclier chargé', sector: 'Secteur',
     detail: (m, t, n) => `${m} mètres en ${t} secondes, frôlements : ${n}.`, yourBest: b => `Ton record : ${b}.` },
   it: { name: 'Italiano', loc: 'it-IT', best: 'Record', shieldOn: 'Scudo attivo',
     intro: 'Vola più lontano che puoi nel canyon. Ogni metro vale un punto e vai sempre più veloce.',
-    steer: 'o le frecce per guidare, oppure trascina tenendo premuto il mouse. Premi A o D due volte per un avvitamento.', swipe: 'Trascina il dito per guidare. Scorri veloce di lato per un avvitamento. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
+    steer: 'o le frecce per guidare. Con il mouse ruoti il jet, tieni premuto il tasto per lasciarlo ruotato. Premi A o D due volte per un avvitamento.', swipe: 'Il pollice sinistro guida, il destro ruota il jet. Di taglio passa nei varchi stretti. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
     start: 'Decolla', settings: 'Impostazioni', pause: 'Pausa', resume: 'Continua a volare', menu: 'Menu principale', again: 'Vola ancora',
     language: 'Lingua', music: 'Musica', sfx: 'Effetti', back: 'Fatto', mute: 'Disattiva audio', unmute: 'Attiva audio',
     crashed: 'Ti sei schiantato', record: 'Nuovo record!', close: 'Per un pelo!', shieldLost: 'Scudo perso', shieldGot: 'Scudo carico', sector: 'Settore',
@@ -1668,6 +1701,7 @@ const sound = {
     this.fx((t, d) => { if (t - this.lastWhoosh < .09) return; this.lastWhoosh = t;
       this.hiss({ f: 1500, f2: 260, q: .9, t, dur: .4, vol: 1.8 * (1 - gap / 7) + .15, att: .05, to: d, pan }); });
   },
+  scrape(side) { this.fx((t, d) => this.hiss({ f: rnd(1700, 2600), f2: 900, q: 1.4, t, dur: .13, vol: .28, att: .01, to: d, pan: side * .4 })); },
   roll(side) { this.fx((t, d) => this.hiss({ f: 380, f2: 1500, q: .8, t, dur: .6, vol: .5, att: .22, to: d, pan: side * .3 })); },
   near() { this.fx((t, d, w) => [76, 81].forEach((n, i) => this.tone({ type: 'triangle', f: hz(n), t: t + i * .07, dur: .3, vol: .36, to: w }))); },
   coin(k) { this.fx((t, d, w) => { const n = 81 + [0, 3, 5, 7, 10, 12, 15, 17][Math.min(k, 7)]; this.tone({ type: 'triangle', f: hz(n), t, dur: .09, vol: .22, to: d }); this.tone({ type: 'triangle', f: hz(n + 5), t: t + .06, dur: .28, vol: .24, to: w }); }); },
@@ -1693,7 +1727,7 @@ function holdMouse() {
   if (locked() || !canvas.requestPointerLock || !matchMedia('(any-pointer: fine)').matches) return;
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {}            // abgelehnt: der nächste Klick versucht es erneut
 }
-const noInput = () => { input.l = input.r = input.u = input.d = 0; input.drag = null; };
+const noInput = () => { input.l = input.r = input.u = input.d = 0; input.stick = input.pad = null; input.hold = false; };
 /* Aus dem Menü mit ganzer Abflug-Animation, nach einem Absturz direkt aus dem Tor heraus */
 function start() {
   sound.init(); sound.step = 0; paused = false; autoScale = 1; pace.n = pace.sum = 0; noInput(); dressShip();
@@ -1902,7 +1936,15 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { if (KEYS[e.code]) input[KEYS[e.code]] = 0; });
-canvas.addEventListener('pointerdown', e => { if (G.state === 'play' && !paused) { input.drag = { x: fingerX(e), y: fingerY(e), tu: G.u, ty: G.y, id: e.pointerId }; if (!locked()) canvas.setPointerCapture(e.pointerId); } });
+/* Handy: linke Bildhälfte steuert, rechte dreht den Jet. Der Kreis kommt zum Daumen und wandert mit, wenn der Finger darüber hinausgeht. */
+const STICK = 46;
+canvas.addEventListener('pointerdown', e => {
+  if (panel || paused || (G.state !== 'play' && G.state !== 'launch')) return;
+  if (e.pointerType === 'mouse') { if (e.button === 0) input.hold = true; return; }
+  const x = fingerX(e), y = fingerY(e);
+  if (x < view2d.w / 2) { if (!input.stick) input.stick = { id: e.pointerId, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; } else if (!input.pad) input.pad = { id: e.pointerId, x, x0: x, y };
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+});
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !panel) holdMouse(); });
 // Rechtsklick-Menü, Scrollen per Mausrad-Klick und die Vor/Zurück-Tasten der Maus würden aus dem Flug reißen
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -1910,15 +1952,25 @@ for (const n of ['mousedown', 'mouseup', 'auxclick']) addEventListener(n, e => {
 // Esc gibt die Maus frei, ohne dass die Seite den Tastendruck sieht
 document.addEventListener('pointerlockchange', () => { if (!locked() && !panel) setPause(true); });
 canvas.addEventListener('pointermove', e => {
-  const d = input.drag; if (!d || d.id !== e.pointerId) return;
-  const k = (e.pointerType === 'touch' ? 56 : 34) / Math.min(view2d.w, 620);       // Weg des Schiffs je Bildpunkt, mit dem Finger empfindlicher
-  if (e.pointerType === 'touch') {                                     // schneller Wisch zur Seite: Rolle
-    const x = fingerX(e), now = performance.now(); if (!d.ft || now - d.ft > 150) { d.ft = now; d.fx = x; }
-    if (Math.abs(x - d.fx) > Math.min(view2d.w, 620) * .24) { barrelRoll(Math.sign(x - d.fx)); d.ft = 0; }
-  }
-  d.tu = clamp(d.tu + (locked() ? e.movementX : fingerX(e) - d.x) * k, -limU(G.s), limU(G.s)); d.ty = clamp(d.ty - (locked() ? e.movementY : fingerY(e) - d.y) * k, LIM_LO, LIM_HI); d.x = fingerX(e); d.y = fingerY(e);
+  if (e.pointerType === 'mouse') { turnBy(clamp(e.movementX, -160, 160) * .008); return; }
+  const x = fingerX(e), y = fingerY(e), s = input.stick, p = input.pad;
+  if (p?.id === e.pointerId) { turnBy((x - p.x) * .022); p.x = x; }
+  if (s?.id !== e.pointerId) return;
+  let dx = (x - s.x) / STICK, dy = (s.y - y) / STICK; const l = Math.hypot(dx, dy);
+  if (l > 1) { dx /= l; dy /= l; s.x = x - dx * STICK; s.y = y + dy * STICK; }
+  const curve = v => Math.sign(v) * Math.abs(v) ** 1.25; s.dx = dx; s.dy = dy; s.ax = curve(dx); s.ay = curve(dy);
 });
-for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => input.drag = null);
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => {
+  if (e.pointerType === 'mouse') input.hold = false; if (input.stick?.id === e.pointerId) input.stick = null;
+  if (input.pad?.id === e.pointerId) { input.pad = null; G.turnAt = -9; }           // losgelassen: gleich wieder aufrichten
+});
+/* Kreise am Handy zeichnen: Lage des Daumens und Drehung des Jets */
+function drawThumbs() {
+  if (!touch.matches) return; const s = input.stick, p = input.pad;
+  for (const [id, q, x, y] of [['stick', s, s?.x, s?.y], ['turnpad', p, p?.x0, p?.y]]) { const e = $(id); e.classList.toggle('on', !!q); e.style.left = q ? x + 'px' : ''; e.style.top = q ? y + 'px' : ''; }
+  $('stick').firstElementChild.style.transform = s ? `translate(${s.dx * STICK}px,${-s.dy * STICK}px)` : '';
+  $('turnpad').firstElementChild.style.transform = `rotate(${-(G.roll + spinAngle() + G.turn)}rad)`;
+}
 addEventListener('blur', () => setPause(true)); addEventListener('pagehide', saveShop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
 
@@ -1927,6 +1979,7 @@ function frame(now) {
   const dt = clamp((now - last) / 1000, 0, .05); adapt(now - last); last = now;
   if (!paused) step(dt);
   drawDt = paused ? 0 : dt; draw(); sound.update();
+  drawThumbs();
   if (G.state === 'play') { $('score').textContent = fmt(score()); $('speed').textContent = fmt(Math.round(G.v * 12)); $('shield').classList.toggle('on', G.shield); $('coins').textContent = fmt(G.got); }
   requestAnimationFrame(frame);
 }
