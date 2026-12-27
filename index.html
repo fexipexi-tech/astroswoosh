@@ -1732,7 +1732,7 @@ const show = id => { panel = id; for (const p of PANELS) $(p).classList.toggle('
 /* Im Flug hält der Browser die Maus im Spiel fest, ein Klick kann also kein anderes Fenster treffen. In Menüs ist sie frei. */
 const locked = () => document.pointerLockElement === canvas;
 function holdMouse() {
-  if (locked() || !canvas.requestPointerLock || !matchMedia('(any-pointer: fine)').matches) return;
+  if (touch.matches || locked() || !canvas.requestPointerLock || !matchMedia('(any-pointer: fine)').matches) return;
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {}            // abgelehnt: der nächste Klick versucht es erneut
 }
 const noInput = () => { input.l = input.r = input.u = input.d = 0; input.stick = input.pad = null; input.hold = false; };
@@ -1961,38 +1961,37 @@ addEventListener('keyup', e => { if (KEYS[e.code]) input[KEYS[e.code]] = 0; });
 /* Handy: linke Bildhälfte steuert, rechte dreht den Jet. Der Kreis kommt zum Daumen und wandert mit, wenn der Finger darüber hinausgeht. */
 const STICK = 46;
 const flying = () => !panel && !paused && (G.state === 'play' || G.state === 'launch');
-function grab(e) {                                                   // ein neuer Finger übernimmt immer, so kann kein verlorenes Loslassen den Kreis blockieren
-  const x = fingerX(e), y = fingerY(e), id = e.pointerId;
-  if (x < view2d.w / 2) input.stick = { id, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; else input.pad = { id, x, x0: x, y };
+/* Jedes Berührungsereignis nennt alle Finger auf dem Schirm. Die Kreise richten sich immer nach dieser Liste,
+   deshalb kann weder ein Abbruch durch den Browser noch ein verlorenes Loslassen die Steuerung stören. */
+function fingers(e) {
+  const list = [...e.touches].filter(t => !t.target.closest?.('button'));
+  if (!panel && e.cancelable && !e.target.closest?.('button')) e.preventDefault();          // kein Markieren, Zoomen oder Wischen im Flug
+  if (!flying()) return;
+  if (input.stick && !list.some(t => t.identifier === input.stick.id)) input.stick = null;
+  if (input.pad && !list.some(t => t.identifier === input.pad.id)) { input.pad = null; G.turnAt = -9; }        // losgelassen: gleich wieder aufrichten
+  for (const t of list) {
+    const id = t.identifier, x = fingerX(t), y = fingerY(t);
+    if (input.stick?.id !== id && input.pad?.id !== id) {
+      if (x < view2d.w / 2) { if (!input.stick) input.stick = { id, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; } else if (!input.pad) input.pad = { id, x, x0: x, y };
+    }
+    const s = input.stick, p = input.pad;
+    if (p?.id === id) { turnBy((x - p.x) * .022); p.x = x; }
+    if (s?.id !== id) continue;
+    let dx = (x - s.x) / STICK, dy = (s.y - y) / STICK; const l = Math.hypot(dx, dy);
+    if (l > 1) { dx /= l; dy /= l; s.x = x - dx * STICK; s.y = y + dy * STICK; }
+    const curve = v => Math.sign(v) * Math.abs(v) ** 1.25; s.dx = dx; s.dy = dy; s.ax = curve(dx); s.ay = curve(dy);
+  }
 }
-addEventListener('pointerdown', e => {
-  if (!flying() || e.target.closest?.('button')) return;
-  if (e.pointerType === 'mouse') { if (e.button === 0) input.hold = true; return; }
-  grab(e); try { canvas.setPointerCapture(e.pointerId); } catch {}
-});
-// Handy soll langes Halten nicht als Markieren, Zoomen oder Wischgeste deuten und die Berührung abbrechen
-for (const n of ['touchstart', 'touchmove']) document.addEventListener(n, e => { if (!panel && e.cancelable && !e.target.closest?.('button')) e.preventDefault(); }, { passive: false });
+for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(n, fingers, { passive: false });
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && flying()) input.hold = true; });
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !panel) holdMouse(); });
 // Rechtsklick-Menü, Scrollen per Mausrad-Klick und die Vor/Zurück-Tasten der Maus würden aus dem Flug reißen
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 for (const n of ['mousedown', 'mouseup', 'auxclick']) addEventListener(n, e => { if (!panel && (e.target === canvas || e.button > 2)) e.preventDefault(); });
 // Esc gibt die Maus frei, ohne dass die Seite den Tastendruck sieht
 document.addEventListener('pointerlockchange', () => { if (!locked() && !panel) setPause(true); });
-addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') { turnBy(clamp(e.movementX, -160, 160) * .008); return; }
-  if (!flying()) return; const id = e.pointerId;
-  if (input.stick?.id !== id && input.pad?.id !== id && e.pressure > 0 && !e.target.closest?.('button') && !(fingerX(e) < view2d.w / 2 ? input.stick : input.pad)) grab(e);       // Finger lag schon vor dem Start auf dem Schirm
-  const x = fingerX(e), y = fingerY(e), s = input.stick, p = input.pad;
-  if (p?.id === e.pointerId) { turnBy((x - p.x) * .022); p.x = x; }
-  if (s?.id !== e.pointerId) return;
-  let dx = (x - s.x) / STICK, dy = (s.y - y) / STICK; const l = Math.hypot(dx, dy);
-  if (l > 1) { dx /= l; dy /= l; s.x = x - dx * STICK; s.y = y + dy * STICK; }
-  const curve = v => Math.sign(v) * Math.abs(v) ** 1.25; s.dx = dx; s.dy = dy; s.ax = curve(dx); s.ay = curve(dy);
-});
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => {
-  if (e.pointerType === 'mouse') input.hold = false; if (input.stick?.id === e.pointerId) input.stick = null;
-  if (input.pad?.id === e.pointerId) { input.pad = null; G.turnAt = -9; }           // losgelassen: gleich wieder aufrichten
-});
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') turnBy(clamp(e.movementX, -160, 160) * .008); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerType === 'mouse') input.hold = false; });
 /* Kreise am Handy zeichnen: Lage des Daumens und Drehung des Jets */
 function drawThumbs() {
   if (!touch.matches) return; const s = input.stick, p = input.pad;
