@@ -1749,7 +1749,7 @@ function setPause(p) {
   if (G.state !== 'play' || p === paused) return;
   paused = p; noInput(); show(p ? 'pause' : null); if (!p) { document.activeElement?.blur(); holdMouse(); }
 }
-function toMenu() { saveShop(); paused = false; noInput(); reset('menu'); sound.step = 0; $('hud').classList.add('off'); show('menu'); }
+function toMenu() { saveShop(); paused = false; noInput(); reset('menu'); sound.step = 0; $('hud').classList.add('off'); show('menu'); renew(); }
 function openSettings() { settingsFrom = panel; show('settings'); }
 function closeSettings() { show(settingsFrom); $(settingsFrom === 'menu' ? 'toSettings' : 'pauseSettings').focus(); }
 function openShop() { atJets = false; show('shop'); $('shopnote').textContent = ''; renderShop(); }
@@ -2000,6 +2000,23 @@ function drawThumbs() {
 addEventListener('blur', () => setPause(true)); addEventListener('pagehide', saveShop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
 
+/* Neue Version: Der Browser hebt die Seite einige Minuten auf. Darum fragt das Spiel beim Öffnen und beim Zurückkommen nach dem Stand
+   auf dem Server und lädt sich neu, aber nur im Hauptmenü und je Version höchstens einmal. */
+let serverAt = 0, askedAt = -1e9;
+function renew() {
+  const typing = panel === 'hello' && $('firstName').value; if (!serverAt || G.state !== 'menu' || typing || (panel !== 'menu' && panel !== 'hello')) return;
+  try { if (sessionStorage.getItem('spacerace.renewed') === String(serverAt)) return; sessionStorage.setItem('spacerace.renewed', serverAt); } catch { return; }
+  saveShop(); location.reload();
+}
+async function checkVersion() {
+  if (!location.protocol.startsWith('http') || performance.now() - askedAt < 60000) return; askedAt = performance.now();
+  try {
+    const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }), at = Date.parse(r.headers.get('Last-Modified'));
+    if (r.ok && at > Date.parse(document.lastModified) + 1500) { serverAt = at; renew(); }
+  } catch {}                                                          // ohne Netz einfach weiterspielen
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+
 let last = 0;
 function frame(now) {
   const dt = clamp((now - last) / 1000, 0, .05); adapt(now - last); last = now;
@@ -2011,6 +2028,7 @@ function frame(now) {
 }
 reset('menu'); applyOpts();
 if (me.name) sendBest().catch(() => {}); else askName('privacy');      // ein noch nicht übertragener Rekord wird beim Öffnen nachgereicht
+checkVersion();
 requestAnimationFrame(frame);
 </script>
 </body>
