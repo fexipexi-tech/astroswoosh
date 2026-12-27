@@ -1575,6 +1575,13 @@ Object.entries({
   fr: ['Classement mondial', 'Ton nom dans le classement', 'Enregistrer', 'Supprimer mon score', 'Chargement …', 'Personne pour l’instant. Prends la première place !', 'Classement inaccessible.', 'Ton nom et ton record sont visibles par tous. Choisis plutôt un pseudo.', 'Le nom doit avoir de 2 à 16 caractères.', n => `Rang mondial : ${n}`, 'Enregistré. Décolle pour apparaître dans la liste.', 'Ton score a été supprimé.'],
   it: ['Classifica mondiale', 'Il tuo nome in classifica', 'Salva', 'Elimina voce', 'Caricamento …', 'Ancora nessuno. Conquista il primo posto!', 'Classifica non raggiungibile.', 'Nome e record sono visibili a tutti. Meglio usare un soprannome.', 'Il nome deve avere da 2 a 16 caratteri.', n => `Posizione mondiale: ${n}`, 'Salvato. Decolla per comparire in classifica.', 'La tua voce è stata eliminata.'],
 }).forEach(([l, [ranks, nick, save, leave, loading, empty, offline, privacy, badName, world, saved, left]]) => Object.assign(LANGS[l], { ranks, nick, save, leave, loading, empty, offline, privacy, badName, world, saved, left }));
+for (const [l, [sending, listed, kept, unsent]] of Object.entries({
+  de: ['Rekord wird eingetragen …', 'Dein Rekord steht in der Weltrangliste.', 'In der Weltrangliste zählt weiter dein Rekord.', 'Rekord noch nicht eingetragen: keine Verbindung. Es wird gleich noch einmal versucht.'],
+  en: ['Submitting your best score …', 'Your best score is in the world ranking.', 'Your best score still counts in the world ranking.', 'Best score not submitted yet: no connection. Trying again shortly.'],
+  es: ['Enviando tu récord …', 'Tu récord está en la clasificación mundial.', 'En la clasificación mundial sigue contando tu récord.', 'Récord aún sin enviar: no hay conexión. Se volverá a intentar enseguida.'],
+  fr: ['Envoi de ton record …', 'Ton record est dans le classement mondial.', 'Ton record compte toujours dans le classement mondial.', 'Record pas encore envoyé : pas de connexion. Nouvel essai dans un instant.'],
+  it: ['Invio del tuo record …', 'Il tuo record è nella classifica mondiale.', 'Nella classifica mondiale vale ancora il tuo record.', 'Record non ancora inviato: nessuna connessione. Nuovo tentativo tra poco.'],
+})) Object.assign(LANGS[l], { sending, listed, kept, unsent });
 for (const [l, [hello, go]] of Object.entries({ de: ['Wie heißt du?', 'Weiter'], en: ['What’s your name?', 'Continue'], es: ['¿Cómo te llamas?', 'Continuar'], fr: ['Comment t’appelles-tu ?', 'Continuer'], it: ['Come ti chiami?', 'Continua'] })) Object.assign(LANGS[l], { hello, go });
 const opts = (() => {
   let o = {}; try { o = JSON.parse(localStorage.getItem('spacerace.settings')) || {}; } catch {}
@@ -1754,7 +1761,18 @@ function showOver() {
   $('final').textContent = fmt(s);
   $('detail').textContent = tr('detail')(fmt(Math.floor(G.s)), Math.round(G.t), G.near) + (rec ? '' : ' ' + tr('yourBest')(fmt(best))) + ' ' + tr('earned')(fmt(G.got));
   $('hud').classList.add('off'); show('over');
-  $('world').textContent = ''; if (me.name) sendBest().then(() => online.rank(best)).then(n => { if (panel === 'over') $('world').textContent = tr('world')(fmt(n)); }).catch(() => {});
+  worldNote();
+}
+/* Zeigt nach der Runde, ob der Rekord in der Weltrangliste steht. Klappt es nicht, wird es weiter versucht, solange die Anzeige offen ist */
+let worldRun = 0;
+async function worldNote() {
+  const run = ++worldRun, say = t => { if (run === worldRun) $('world').textContent = t; }, fresh = best > me.sent; say(''); if (!me.name || best < 1) return;
+  if (fresh) say(tr('sending'));
+  for (;;) {
+    try { await sendBest(); break; } catch { say(tr('unsent')); }
+    await new Promise(r => setTimeout(r, 10000)); if (run !== worldRun || panel !== 'over') return;
+  }
+  const head = tr(fresh ? 'listed' : 'kept'); say(head); try { say(head + ' ' + tr('world')(fmt(await online.rank(best))) + '.'); } catch {}
 }
 
 /* ---------- Weltrangliste (Firebase: anonyme Anmeldung + Firestore, direkt über die Web-Schnittstelle) ----------
@@ -1801,11 +1819,14 @@ let sending = Promise.resolve();
 function sendBest() {
   return sending = sending.catch(() => {}).then(async () => { const s = best, name = me.name; if (!name || s < 1 || s <= me.sent) return; await online.send(name, s); me.sent = s; saveMe(); });
 }
-let ranksFrom = 'menu', ranksRun = 0;
+addEventListener('online', () => sendBest().catch(() => {}));
+let ranksFrom = 'menu', ranksRun = 0, ranksBusy = 0;
+setInterval(() => { if (panel === 'ranks' && !document.hidden && !ranksBusy) loadRanks(true); }, 15000);     // offene Liste hält sich selbst aktuell
 const rankNote = k => { $('ranknote').textContent = tr(k); };
 function openRanks() { ranksFrom = panel; $('nick').value = me.name; $('nick').readOnly = touch.matches; $('leave').hidden = !me.name; rankNote('privacy'); show('ranks'); loadRanks(); }
 function closeRanks() { show(ranksFrom); $(ranksFrom === 'menu' ? 'toRanks' : 'overRanks').focus(); }
-async function loadRanks() {
+async function loadRanks(auto) { ranksBusy++; try { return await fillRanks(auto === true); } finally { ranksBusy--; } }
+async function fillRanks(auto) {                                       // auto: Bildlauf bleibt stehen, bei Funkloch bleibt die alte Liste
   const run = ++ranksRun, box = $('ranklist'), row = (place, name, s, mine) => { const li = document.createElement('li'); if (mine) li.className = 'me'; for (const [t, x] of [['i', place], ['span', name], ['b', s]]) { const e = document.createElement(t); e.textContent = x; li.append(e); } box.append(li); return li; };
   const say = k => { box.replaceChildren(); const li = document.createElement('li'); li.textContent = tr(k); box.append(li); };
   if (!box.childElementCount || !box.querySelector('b')) say('loading');
@@ -1813,11 +1834,11 @@ async function loadRanks() {
   try {
     const list = await online.top(), inside = list.some(x => x.uid === me.uid), place = !inside && me.name && best ? await online.rank(best) : 0;
     if (run !== ranksRun) return sent; if (!list.length && !me.name) { say('empty'); return sent; }
-    box.replaceChildren(); let p = 0, mine;
+    const top = box.scrollTop; box.replaceChildren(); let p = 0, mine;
     list.forEach((x, i) => { if (!i || x.score < list[i - 1].score) p = i + 1; const li = row(fmt(p), x.name, fmt(x.score), x.uid === me.uid); if (x.uid === me.uid) mine = li; });
     if (!inside && me.name) mine = row(place ? fmt(place) : '–', me.name, fmt(best), true);       // der eigene Rekord steht immer in der Liste
-    if (mine) box.scrollTop = mine.offsetTop - box.offsetTop - box.clientHeight / 2;
-  } catch { if (run === ranksRun) { say('offline'); if (me.name) row('–', me.name, fmt(best), true); } return false; }
+    if (auto) box.scrollTop = top; else if (mine) box.scrollTop = mine.offsetTop - box.offsetTop - box.clientHeight / 2;
+  } catch { if (run === ranksRun && !auto) { say('offline'); if (me.name) row('–', me.name, fmt(best), true); } return false; }
   return sent;
 }
 function takeName(text) {
@@ -1840,7 +1861,7 @@ async function join() {
   const ok = await loadRanks(); rankNote(!ok ? 'offline' : best < 1 ? 'saved' : 'privacy');
 }
 async function leave() {
-  try { await sending.catch(() => {}); if (me.uid) await online.remove(); } catch { rankNote('offline'); return; }
+  ranksBusy++; try { await sending.catch(() => {}); if (me.uid) await online.remove(); } catch { rankNote('offline'); return; } finally { ranksBusy--; }
   me.name = ''; me.sent = 0; saveMe(); toMenu(); askName('left');
 }
 
