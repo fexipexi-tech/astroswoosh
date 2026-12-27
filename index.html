@@ -61,6 +61,7 @@
   .item.poor .price { opacity:.6; }
   .item[aria-pressed=true] { background:var(--sand); color:var(--ink); }
   .swatch { width:30px; height:30px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(255,227,189,.5); }
+  .swatch.shape { border-radius:0; background:currentColor; box-shadow:none; }
   #shopnote { min-height:1.45em; margin-top:8px; }
   #shop .row { margin-top:8px; }
   .tall #goods { max-width:none; max-height:calc(var(--vh)*44); }
@@ -80,7 +81,8 @@
   #menu { padding-top:calc(max(18px,var(--it)) + 66px); }
   #toSettings { position:fixed; z-index:2; left:calc(24px + var(--il)); top:max(18px,var(--it)); height:48px; padding:0 16px 0 12px; display:inline-flex; align-items:center; gap:9px; font-size:19px; }
   .flat .panel { padding-top:18px; padding-bottom:18px; } .flat #menu { padding-top:calc(max(18px,var(--it)) + 58px); } .flat #menu h1 { font-size:46px; line-height:1; } .flat #menu h1 br { display:none; } .flat #menu p { font-size:16px; line-height:1.4; margin-top:8px; } .flat .panel .row { margin-top:14px; }
-  .flat #goods { max-width:860px; max-height:none; overflow:visible; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:0; }
+  .flat #goods { max-width:860px; max-height:none; overflow:visible; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:auto 1fr; gap:0 14px; margin-top:0; }
+  .flat .goodsec:nth-child(2), .flat .goodsec:nth-child(3) { grid-row:1 / 3; } .flat .goodsec:nth-child(2) { grid-column:2; } .flat .goodsec:nth-child(3) { grid-column:3; } .flat .goodsec:nth-child(4) { grid-area:2 / 1; }
   .flat #shop { padding-right:calc(84px + var(--ir)); } .flat .shophead h2 { font-size:28px; } .flat #shopnote { font-size:16px; margin-top:2px; } .flat .items { gap:4px; } .flat .goodsec h3 { margin:6px 0 4px; font-size:17px; }
   .flat .item { font-size:16px; padding:5px 10px; gap:8px; } .flat .swatch { width:22px; height:22px; } .flat #shop .row { margin-top:2px; } .flat #shop .row button, .flat #settings .row button { padding:9px 28px; font-size:20px; }
   .flat #settings.on { display:grid; grid-template-columns:repeat(2,minmax(0,360px)); column-gap:32px; align-content:safe end; } .flat #settings h2, .flat #settings .row { grid-column:1/-1; }
@@ -600,9 +602,9 @@ function duneY(s, u) {
 const groundAt = (s, u) => { if (s < 0) return HF; const w = seaAt(s), d = desertAt(s), river = lerp(-1.1 - dryAt(s), .8, smooth((Math.abs(u) - 7) / 7)); return lerp(lerp(river, d > 0 ? duneY(s, u) : 0, d), -1.1, w); };
 const openX = j => j < NF ? FLOOR[j][0] : 15.8 * 1.1515 ** (j - NF);
 function canyonLine(s, side, out) {
-  const de = desertAt(s), se = seaAt(s), o = Math.max(de, se), mix = o >= 1 ? 1 : o <= 0 ? 0 : smooth(o * 1.6 - .6 * vnoise(s * .035, side * 9 + 50, 2));     // Canyonwände laufen unregelmäßig aus
+  const de = desertAt(s), se = seaAt(s), o = Math.max(de, se), run = sd => o >= 1 ? 1 : o <= 0 ? 0 : smooth(o * 1.6 - .6 * vnoise(s * .035, sd * 9 + 50, 2)), mix = run(side), both = (mix + run(-side)) / 2;     // Canyonwände laufen links und rechts verschieden aus, in der Mitte treffen sich beide Hälften auf gleicher Höhe
   const wide = j => { const x = openX(j); return [x, de > se ? duneY(s, x * side) : j < NF ? -4 : -5 - Math.min(12, (x - 15) * .25)]; };
-  if (mix === 1) { for (let j = 0; j < NJ; j++) { const [x, y] = wide(j); out.push([x * side, y, 1]); } return; }
+  if (both === 1) { for (let j = 0; j < NJ; j++) { const [x, y] = wide(j); out.push([x * side, y, 1]); } return; }
   const k = side * 31 + 77, H = 25 + 24 * vnoise(s * .011, k), big = vnoise(s * .028, k + 5), steps = 3 + 2 * vnoise(s * .006, k + 9);
   let x = 0, y = 0;
   for (let j = 0; j < NJ; j++) {
@@ -618,7 +620,7 @@ function canyonLine(s, side, out) {
       const q = PLAT[j - NF - NW], m = smooth((vnoise(s * .013 + q * .004, k + q * .02, 7) - .52) * 7) * smooth((q - 9) / 22);
       x += q - (j > NF + NW ? PLAT[j - NF - NW - 1] : 0); y = 1 + H + 1.2 + m * 34 + fbm(s * .07, q * .09, k, 2) * 3.5 + (q > 60 ? (vnoise(s * .006, q * .01, k + 4) - .35) * Math.min(130, q * .32) : 0);   // in der Ferne Berge und Buchten
     }
-    if (mix > 0) { const [X, Y] = wide(j); out.push([lerp(x, X, mix) * side, lerp(y, Y, mix), lerp(ao, 1, mix)]); } else out.push([x * side, y, ao]);
+    if (both > 0) { const [X, Y] = wide(j), m = lerp(both, mix, smooth(j / NF)); out.push([lerp(x, X, m) * side, lerp(y, Y, m), lerp(ao, 1, m)]); } else out.push([x * side, y, ao]);
   }
 }
 const chunkIdx = (() => { const I = []; for (let r = 0; r < ROWS; r++) for (let h = 0; h < 2; h++) for (let j = 0; j < NJ - 1; j++) { const a = (r * 2 + h) * NJ + j, b = a + NJ * 2; I.push(a, a + 1, b, b, a + 1, b + 1); } return I; })();
@@ -639,7 +641,7 @@ function buildChunk(k, len = CHUNK) {
   for (let r = -1; r <= ROWS + 1; r++) { const s = s0 + r * STEP, l = []; canyonLine(s, -1, l); canyonLine(s, 1, l); const dx = pathX(s) - X0, dy = pathY(s) - Y0; for (const p of l) { p[0] += dx; p[1] += dy; } rows.push(l); }
   const D = new Float32Array((ROWS + 1) * W * 10); let o = 0;
   for (let r = 0; r <= ROWS; r++) for (let j = 0; j < W; j++) {
-    const p = rows[r + 1][j], h = j < NJ ? 0 : NJ, jj = j - h, a = rows[r][j], b = rows[r + 2][j], c = rows[r + 1][h + Math.max(0, jj - 1)], d = rows[r + 1][h + Math.min(NJ - 1, jj + 1)];
+    const p = rows[r + 1][j], h = j < NJ ? 0 : NJ, jj = j - h, a = rows[r][j], b = rows[r + 2][j], c = rows[r + 1][jj ? j - 1 : NJ - h + 1], d = rows[r + 1][h + Math.min(NJ - 1, jj + 1)];
     const n = norm(cross([b[0] - a[0], b[1] - a[1], -2 * STEP], [d[0] - c[0], d[1] - c[1], 0])), f = h ? -1 : 1;
     D[o] = p[0]; D[o+1] = p[1]; D[o+2] = -r * STEP; D[o+3] = n[0] * f; D[o+4] = n[1] * f; D[o+5] = n[2] * f; D[o+6] = dryAt(s0 + r * STEP); D[o+7] = desertAt(s0 + r * STEP); D[o+8] = p[1] - pathY(s0 + r * STEP) + Y0; D[o+9] = p[2]; o += 10;
   }
@@ -724,23 +726,59 @@ const M = {
     return s.mesh(); })(),
   orb: (() => { const { P, I } = ico(3); return new Shape().add(P, I, p => fbm(p[0] * 3 + 5, p[1] * 3, p[2] * 3 + 9, 2) > .5 ? [.55, .95, 1, 5] : [.05, .45, .9, 2.2]).mesh(); })(),
 };
-/* Raumschiff aus Querschnitten aufgebaut, Nase zeigt nach -z */
-const JETS = [[-.70, .06, 1.6, 1], [.70, .06, 1.6, 1], [0, .08, 1.96, .85]];     // Düsen: Ort und Stärke
-function buildShip(W, D, R, FIRE) {
+/* Raumschiffe aus Querschnitten aufgebaut, Nase zeigt nach -z. Die Trefferbox ist bei allen Formen gleich.
+   jets = Düsen: Ort und Stärke, tips = Flügelspitzen für die Luftstreifen, icon = Umriss von oben für den Shop */
+const FORMS = {
+  falcon: { name: 'Falcon', price: 0, jets: [[-.70, .06, 1.6, 1], [.70, .06, 1.6, 1], [0, .08, 1.96, .85]], tips: [2.15, -.05, 1.7],
+    icon: '50% 0,59% 42%,100% 76%,100% 92%,64% 86%,58% 100%,42% 100%,36% 86%,0 92%,0 76%,41% 42%' },
+  manta: { name: 'Manta', price: 400, jets: [[-.44, .07, 1.72, 1.1], [.44, .07, 1.72, 1.1]], tips: [2.25, .24, 1.75],
+    icon: '50% 6%,68% 20%,100% 72%,98% 88%,72% 74%,56% 80%,50% 100%,44% 80%,28% 74%,2% 88%,0 72%,32% 20%' },
+  lancer: { name: 'Lancer', price: 700, jets: [[-1.9, -.10, .76, .5], [1.9, -.10, .76, .5], [0, .08, 1.84, 1.35]], tips: [1.9, -.10, .8],
+    icon: '50% 0,56% 26%,70% 30%,57% 38%,60% 60%,86% 48%,86% 38%,96% 38%,96% 68%,62% 88%,58% 100%,42% 100%,38% 88%,4% 68%,4% 38%,14% 38%,14% 48%,40% 60%,43% 38%,30% 30%,44% 26%' },
+};
+function buildShip(shape, W, D, R, FIRE) {
   const s = new Shape(), TAU = Math.PI * 2;
   const pick = (T, a) => { const f = a * (T.length - 1), i = Math.min(T.length - 2, f | 0), k = f - i, p = T[Math.max(0, i - 1)], q = T[i], r = T[i + 1], t = T[Math.min(T.length - 1, i + 2)];
     return q.map((_, n) => .5 * (2 * q[n] + (r[n] - p[n]) * k + (2 * p[n] - 5 * q[n] + 4 * r[n] - t[n]) * k * k + (3 * q[n] - p[n] - 3 * r[n] + t[n]) * k * k * k)); };
   const loft = (T, col, nu = 28, nv = 24) => s.grid(nu, nv, (a, b) => { const [z, x, y, rx, ry] = pick(T, a), w = b * TAU, c = Math.cos(w), q = Math.sin(w); return [x + Math.sign(c) * Math.abs(c) ** .85 * rx, y + Math.sign(q) * Math.abs(q) ** .85 * ry, z]; }, col);
+  const foil = (m, a, b, col) => s.grid(10, 20, (u, v) => { const q = a.map((x, i) => lerp(x, b[i], u)), w = v * TAU, c = (1 + Math.cos(w)) / 2, th = Math.sin(w) * q[5] * Math.sqrt(1 - c * .92) * 1.3; return [(q[0] + (q[4] ? th : 0)) * m, q[1] + (q[4] ? 0 : th), lerp(q[2], q[3], c)]; }, col);
+  // Triebwerksgondel: Mitte x/y, Verschiebung z, Größe k
+  const pod = (x, y, z, k, front = true) => { const lathe = (T, col) => s.grid(T.length - 1, 22, (a, b) => { const [q, r] = T[Math.round(a * (T.length - 1))], w = b * TAU; return [x + Math.cos(w) * r * k, y + Math.sin(w) * r * k, z + q * k]; }, col);
+    if (front) lathe([[-.55,.01],[-.55,.17],[-.60,.22],[-.52,.27],[-.2,.30],[.5,.31],[1.1,.29],[1.3,.27]], p => p[2] < z - .5 * k ? D : W);
+    lathe([[1.28,.27],[1.32,.25],[1.72,.22],[1.74,.19],[1.45,.15]], D); lathe([[1.5,.17],[1.52,.09],[1.5,.001]], FIRE); };
+  const GLASS = [.02, .035, .05, -1];
+  if (shape === 'manta') {                                       // breiter Nurflügler mit hochgezogenen Spitzen und Schwanzstachel
+    loft([[-2.35,0,-.02,.02,.01],[-1.95,0,0,.34,.10],[-1.2,0,.04,.64,.22],[-.4,0,.08,.80,.32],[.5,0,.09,.80,.34],[1.1,0,.08,.70,.30],[1.55,0,.07,.52,.20]], (p, n) => n[1] < -.35 ? D : p[2] < -1.85 ? R : W, 36, 28);
+    loft([[-1.5,0,.14,.01,.01],[-1.15,0,.24,.20,.10],[-.6,0,.36,.27,.16],[0,0,.41,.21,.12],[.6,0,.39,.02,.04]], GLASS, 20);
+    loft([[.3,0,.36,.02,.02],[.8,0,.38,.09,.07],[1.5,0,.27,.09,.08],[2.1,0,.16,.05,.04],[2.8,0,.10,.01,.01]], R, 20, 14);
+    for (const m of [-1, 1]) {
+      const skin = (p, n) => n[1] < -.5 ? D : W;
+      foil(m, [.35, .04, -1.60, 1.40, 0, .17], [1.35, -.03, -.35, 1.30, 0, .10], skin); foil(m, [1.35, -.03, -.35, 1.30, 0, .10], [1.95, .06, .55, 1.55, 0, .055], skin);
+      foil(m, [1.95, .06, .55, 1.55, 0, .055], [2.28, .28, 1.25, 1.85, 0, .015], R); foil(m, [.80, .20, .65, 1.45, 1, .045], [1.12, .74, 1.40, 1.85, 1, .015], p => p[1] > .55 ? R : W);
+      pod(.44 * m, .07, .12, 1, false);
+    }
+    return s.mesh();
+  }
+  if (shape === 'lancer') {                                      // schlanke Nadel mit nach vorn gepfeilten Flügeln und großem Haupttriebwerk
+    loft([[-3.5,0,-.03,.01,.01],[-2.9,0,-.02,.09,.07],[-2.0,0,.01,.19,.15],[-1.0,0,.05,.29,.25],[0,0,.08,.35,.32],[.9,0,.08,.37,.35],[1.45,0,.08,.34,.33]], (p, n) => n[1] < -.35 ? D : p[2] < -2.6 ? R : W, 40);
+    loft([[-2.1,0,.12,.01,.01],[-1.75,0,.19,.10,.10],[-1.2,0,.29,.15,.16],[-.6,0,.35,.14,.14],[0,0,.38,.02,.04]], GLASS, 20);
+    pod(0, .08, -.16, 1.25, false);
+    foil(1, [0, .30, .35, 1.50, 1, .05], [0, 1.05, 1.30, 1.80, 1, .015], p => p[1] > .78 ? R : W); foil(1, [0, -.18, .60, 1.40, 1, .04], [0, -.52, 1.10, 1.50, 1, .015], D);
+    for (const m of [-1, 1]) {
+      foil(m, [.15, .06, -1.85, -1.20, 0, .04], [.85, .11, -1.45, -1.08, 0, .015], R);                                                         // Entenflügel
+      foil(m, [.28, .04, .25, 1.50, 0, .10], [1.88, -.10, -.50, .25, 0, .04], (p, n) => Math.abs(p[0]) > 1.50 ? R : n[1] < -.5 ? D : W);
+      loft([[-.75,.34*m,.02,.01,.01],[-.70,.36*m,.02,.12,.15],[0,.40*m,.03,.15,.18],[.8,.36*m,.04,.12,.16],[1.4,.28*m,.05,.03,.05]], p => p[2] < -.55 ? D : W, 20, 18);   // Lufteinlass
+      pod(1.9 * m, -.10, -.10, .5); foil(m, [1.9, -.02, -.10, .55, 1, .02], [1.98, .32, .35, .70, 1, .01], R);
+    }
+    return s.mesh();
+  }
   loft([[-3.1,0,-.05,.01,.01],[-2.7,0,-.04,.11,.07],[-2.0,0,0,.25,.15],[-1.2,0,.04,.38,.25],[-.3,0,.07,.50,.33],[.6,0,.08,.55,.34],[1.3,0,.08,.46,.28],[1.8,0,.08,.30,.18]], (p, n) => n[1] < -.35 ? D : p[2] < -2.35 ? R : W, 36);
   loft([[-1.75,0,.17,.01,.01],[-1.4,0,.25,.15,.11],[-.8,0,.34,.23,.20],[-.2,0,.37,.21,.19],[.4,0,.36,.02,.05]], [.02, .035, .05, -1], 20);   // Kanzel aus Glas
   for (const m of [-1, 1]) {
-    const foil = (a, b, col) => s.grid(10, 20, (u, v) => { const q = a.map((x, i) => lerp(x, b[i], u)), w = v * TAU, c = (1 + Math.cos(w)) / 2, th = Math.sin(w) * q[5] * Math.sqrt(1 - c * .92) * 1.3; return [(q[0] + (q[4] ? th : 0)) * m, q[1] + (q[4] ? 0 : th), lerp(q[2], q[3], c)]; }, col);
-    foil([.40, .04, -.75, 1.35, 0, .11], [2.15, -.17, .72, 1.55, 0, .035], (p, n) => Math.abs(p[0]) > 1.72 ? R : n[1] < -.5 ? D : W);          // Flügel
-    foil([2.13, -.42, .75, 1.6, 1, .035], [2.13, .38, 1.35, 1.85, 1, .02], R);                                                                // Winglet
-    foil([.40, .22, .55, 1.6, 1, .05], [.80, .98, 1.45, 1.95, 1, .02], (p) => p[1] > .72 ? R : W);                                             // Leitwerk
-    const lathe = (T, col) => s.grid(T.length - 1, 22, (a, b) => { const [z, r] = T[Math.round(a * (T.length - 1))], w = b * TAU; return [.70 * m + Math.cos(w) * r, .06 + Math.sin(w) * r, z]; }, col);
-    lathe([[-.55,.01],[-.55,.17],[-.60,.22],[-.52,.27],[-.2,.30],[.5,.31],[1.1,.29],[1.3,.27]], (p) => p[2] < -.5 ? D : W);
-    lathe([[1.28,.27],[1.32,.25],[1.72,.22],[1.74,.19],[1.45,.15]], D); lathe([[1.5,.17],[1.52,.09],[1.5,.001]], FIRE);
+    foil(m, [.40, .04, -.75, 1.35, 0, .11], [2.15, -.17, .72, 1.55, 0, .035], (p, n) => Math.abs(p[0]) > 1.72 ? R : n[1] < -.5 ? D : W);          // Flügel
+    foil(m, [2.13, -.42, .75, 1.6, 1, .035], [2.13, .38, 1.35, 1.85, 1, .02], R);                                                                // Winglet
+    foil(m, [.40, .22, .55, 1.6, 1, .05], [.80, .98, 1.45, 1.95, 1, .02], (p) => p[1] > .72 ? R : W);                                             // Leitwerk
+    pod(.70 * m, .06, 0, 1);
   }
   const tail = (T, col) => s.grid(T.length - 1, 24, (a, b) => { const [z, r] = T[Math.round(a * (T.length - 1))], w = b * TAU; return [Math.cos(w) * r * 1.2, .08 + Math.sin(w) * r * .92, z]; }, col);   // drittes Triebwerk im Heck
   tail([[1.66,.27],[1.74,.275],[1.80,.25],[2.06,.215],[2.08,.185],[1.80,.15]], D); tail([[1.86,.17],[1.88,.09],[1.86,.001]], FIRE);
@@ -786,7 +824,7 @@ const hangar = (() => {
   for (const [x, y] of [[-14.6, 5], [-14.8, 5.7], [14.6, 6.5]]) tube(a => [x, HF + y, 4 + a * 62], .16, x > 0 ? [.55, .30, .12, 1] : STEEL, 8);
   tube(a => [lerp(-11.5, -6.2, a), HF + .12 + .5 * Math.sin(a * 9) ** 2 * (1 - a), 50 + Math.sin(a * 5) * 1.6], .10, DARK, 40);
 
-  const gear = new Shape(); for (const [x, z] of [[0, -1.5], [-.75, .8], [.75, .8]]) { gear.grid(8, 8, (a, b) => { const w = b * TAU; return [x + Math.cos(w) * .055, .1 - a * 1.22, z + Math.sin(w) * .055]; }, STEEL); gear.grid(6, 10, (a, b) => { const w = b * TAU, q = [.001, .22, .24, .22, .2, .1, .001][Math.round(a * 6)], y = [-1.14, -1.15, -1.19, -1.24, -1.26, -1.26, -1.26][Math.round(a * 6)]; return [x + Math.cos(w) * q, y, z + Math.sin(w) * q * 1.3]; }, DARK); }
+  const gear = new Shape(); for (const [x, z] of [[0, -1.5], [-.75, .8], [.75, .8]]) { gear.grid(8, 8, (a, b) => { const w = b * TAU; return [x + Math.cos(w) * .055, -.02 - a * 1.1, z + Math.sin(w) * .055]; }, STEEL); gear.grid(6, 10, (a, b) => { const w = b * TAU, q = [.001, .22, .24, .22, .2, .1, .001][Math.round(a * 6)], y = [-1.14, -1.15, -1.19, -1.24, -1.26, -1.26, -1.26][Math.round(a * 6)]; return [x + Math.cos(w) * q, y, z + Math.sin(w) * q * 1.3]; }, DARK); }
   return { rock, metal: S.mesh(), gear: gear.mesh(),
     lights: [[-5.5, HF + 10.5, 56, 26, 17, 9], [5.5, HF + 10.5, 56, 26, 17, 9], [0, HF + 10.5, 38, 30, 19, 10], [9.6, HF + 2.6, 61, 3, 7, 9], [-11.5, HF + 3, 60, 8, 4.4, 1.6], [0, HF + 9, 14, 30, 16, 7]] };
 })();
@@ -810,36 +848,40 @@ const FLAMES = {
 const UPGRADES = { agility: [250, 600, 1200], shield: [400] };
 const shop = (() => {
   let o = {}; try { o = JSON.parse(localStorage.getItem('spacerace.shop')) || {}; } catch {}
-  const own = Array.isArray(o.own) ? o.own.filter(k => SKINS[k] || FLAMES[k]) : [], up = {};
+  const own = Array.isArray(o.own) ? o.own.filter(k => SKINS[k] || FLAMES[k] || FORMS[k]) : [], up = {};
   for (const k in UPGRADES) up[k] = clamp(Math.floor(o.up?.[k]) || 0, 0, UPGRADES[k].length);
   const has = (T, k, d) => T[k] && own.includes(k) ? k : d;
   const refund = [0, 200, 700, 1700][o.up?.magnet] || 0;             // der frühere Münzmagnet wird erstattet
-  return { coins: Math.max(0, Math.floor(o.coins) || 0) + refund, own, up, skin: has(SKINS, o.skin, 'canyon'), flame: has(FLAMES, o.flame, 'ember') };
+  return { coins: Math.max(0, Math.floor(o.coins) || 0) + refund, own, up, skin: has(SKINS, o.skin, 'canyon'), flame: has(FLAMES, o.flame, 'ember'), form: has(FORMS, o.form, 'falcon') };
 })();
 const saveShop = () => { try { localStorage.setItem('spacerace.shop', JSON.stringify(shop)); } catch {} };
-const shipCache = {}; let flame = FLAMES[shop.flame], shipLook = '';
-function dressShip(skin = shop.skin, fl = shop.flame) {
-  flame = FLAMES[fl]; if (shipLook === skin + fl) return; shipLook = skin + fl;
-  const s = SKINS[skin]; M.ship = shipCache[shipLook] = shipCache[shipLook] || buildShip([...s.main, 1], [...s.dark, 1], [...s.trim, 1], [...flame.glow, 2.6]);
+const shipCache = {}; let flame = FLAMES[shop.flame], form = FORMS[shop.form], shipLook = '';
+function dressShip({ skin = shop.skin, flame: fl = shop.flame, form: fo = shop.form } = {}) {
+  flame = FLAMES[fl]; form = FORMS[fo]; if (shipLook === skin + fl + fo) return; shipLook = skin + fl + fo;
+  const s = SKINS[skin]; M.ship = shipCache[shipLook] = shipCache[shipLook] || buildShip(fo, [...s.main, 1], [...s.dark, 1], [...s.trim, 1], [...flame.glow, 2.6]);
 }
 dressShip();
 
+/* sehr weicher Verlauf von 0 nach 1: Tempo und Beschleunigung beginnen und enden bei null */
+const ease = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
 /* Kamera im Hangar: umkreist das Schiff, beim Abflug schwenkt sie hinter das Heck */
 function hangarView(cam, tgt, asp) {
   if (G.state !== 'menu' && G.state !== 'launch') return;
-  const lt = G.state === 'launch' ? G.lt : 0, turn = smooth(lt / 2.4), k = smooth((lt - 1.1) / 2.3), a = G.orbit * (1 - turn), R = lerp(G.zoom, 10.5, turn), wide = clamp((asp - .65) / .45, 0, 1);
+  const lt = G.state === 'launch' ? G.lt : 0, turn = ease(lt / 3.4), k = ease((lt - 1) / (LIFT + ROLL - 1)), a = G.orbit * (1 - turn), R = lerp(G.zoom, 10.5, turn), wide = clamp((asp - .65) / .45, 0, 1);
   const P = [pathX(G.s) + G.u, pathY(G.s) + G.y, -G.s], sh = lerp(0, G.zoom * .34, wide) * (1 - turn), dn = lerp(G.zoom * .72, .1, wide) * (1 - turn);
-  const c = [P[0] + Math.sin(a) * R, P[1] + lerp(2.3, 3.1, turn), P[2] + Math.cos(a) * R], t = [P[0] - Math.cos(a) * sh, P[1] - dn, P[2] + Math.sin(a) * sh];
+  const c = [P[0] + Math.sin(a) * R, P[1] + lerp(2.3 + (calm ? 0 : .28 * Math.sin(G.t * .45)), 3.1, turn), P[2] + Math.cos(a) * R], t = [P[0] - Math.cos(a) * sh, P[1] - dn, P[2] + Math.sin(a) * sh];
   for (let i = 0; i < 3; i++) { cam[i] = lerp(c[i], cam[i], k); tgt[i] = lerp(t[i], tgt[i], k); }
 }
 /* Abflug: zünden, abheben, Fahrwerk einziehen, aus dem Tor beschleunigen */
-const LIFT = 1.7;
+const LIFT = 2.2, ROLL = 2 * PARK / START_SPEED;                 // Dauer von Abheben und Beschleunigen, der Weg reicht genau bis zum Tor
+const liftY = t => lerp(PARK_Y, 6.2, ease((t - .3) / (LIFT - .1))), liftU = t => Math.sin(t * 1.9) * .3 * ease(t / 1.6) * (1 - ease((t - LIFT) / ROLL));
 function launchStep(dt) {
-  G.lt += dt; G.thr = smooth(G.lt / .7);
-  const up = smooth((G.lt - .35) / (LIFT - .35)); G.y = lerp(PARK_Y, 6.2, up) + Math.sin(G.lt * 5) * .07 * (1 - up) * up * 4;
-  G.gear = 1 - smooth((G.lt - .95) / .6); G.u = Math.sin(G.lt * 2.6) * .22 * up * (1 - smooth((G.lt - LIFT) / 1)); G.shake = Math.max(G.shake, .05 * G.thr);
-  if (G.lt > LIFT) { if (!G.boost) { G.boost = true; sound.launch(); } G.v = Math.min(START_SPEED, G.v + START_SPEED ** 2 / (2 * PARK) * dt); }
-  if (G.v >= START_SPEED) { G.state = 'play'; G.t = 0; G.thr = 1; G.gear = 0; if (shop.up.shield) G.shield = true; $('hud').classList.remove('off'); }
+  const t0 = G.lt, k = 1 / Math.max(dt, 1e-4); G.hurry += ((G.skip ? 2.5 : 0) - G.hurry) * (1 - Math.exp(-6 * dt)); if (G.lt > LIFT) G.skip = false;       // Tippen spult weich vor
+  G.lt += dt * (1 + G.hurry); G.thr = ease(G.lt / 1.1); G.orbit += dt * .10 * (1 - ease(G.lt / 3.4));
+  G.y = liftY(G.lt); G.u = liftU(G.lt); G.vy = (G.y - liftY(t0)) * k; G.vu = (G.u - liftU(t0)) * k;                    // echte Bewegung, damit Nase und Flügel mitgehen
+  G.gear = 1 - ease((G.lt - 1.1) / 1);
+  if (G.lt > LIFT) { if (!G.boost) { G.boost = true; sound.launch(); } G.v = START_SPEED * ease((G.lt - LIFT) / ROLL) * (1 + G.hurry); }
+  if (G.lt >= LIFT + ROLL) { G.v = START_SPEED; G.state = 'play'; G.t = 0; G.thr = 1; G.gear = 0; if (shop.up.shield) G.shield = true; $('hud').classList.remove('off'); }
 }
 
 const fxTri = makeFx(), fxPts = makeFx();
@@ -947,7 +989,7 @@ function emitParticles(dt, at, shipPoint, shipV, alive, amount) {
   }
   G.bursts.length = 0;
   if (alive) {
-    for (const [x, y, z] of JETS) {                                            // Triebwerke: Glutfunken und dünner Abgasschleier
+    for (const [x, y, z] of form.jets) {                                            // Triebwerke: Glutfunken und dünner Abgasschleier
       const o = shipPoint([x, y, z + .15]), back = shipPoint([x, y, z + 1.15]).map((q, i) => q - o[i]);
       for (let i = count((70 + 170 * sp) * G.thr); i--;) { const j = rnd(6, 20), v = shipV.map((q, k) => q * .93 + back[k] * j + rnd(-1.3, 1.3)); S(along(o.map(q => q + rnd(-.1, .1)), v, rnd(0, dt)), v, rnd(.12, .45), flame.glow.map((x, k) => x * .6 + flame.core[k] * .6), 0, rnd(.006, .014), 1.2, 3); }
       for (let i = count(150 * G.thr / amount); i--;) { const v = shipV.map((q, k) => q * .90 + back[k] * 8 + rnd(-.5, .5)); S(along(o, v, rnd(0, dt)), v, rnd(.25, .6), [.34, .31, .30], 1, rnd(.08, .13), 1, -.6); }
@@ -1003,7 +1045,7 @@ let G;
 function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
-    camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, boost: false,
+    camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, boost: false, skip: false, hurry: 0,
     roll: 0, rollV: 0, nose: 0, noseV: 0, lift: 0, slip: 0 };
   if (state !== 'play') Object.assign(G, { s: -PARK, v: 0, y: PARK_Y, thr: 0, gear: 1, orbit: .62 });                 // im Hangar
 }
@@ -1128,7 +1170,7 @@ const viewOpen = s => Math.max(openAt(s), openAt(s + 260));
    führt die Bewegung, dadurch kippt es weich an und schwingt weich aus. Rein optisch, die Steuerung bleibt gleich. */
 function bank(dt) {
   const m = latSpeed(), a = G.s + G.v * .22, curve = (slope(pathX, a + 8) - slope(pathX, a - 8)) / 16;
-  const ax = steer()[0]; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
+  const ax = G.state === 'launch' ? clamp(G.vu * .22, -.15, .15) : steer()[0]; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
   // Flügel flacher halten, wenn Boden oder ein Felsbalken dicht über oder unter dem Schiff liegt
   let room = G.y + .9;
   for (const o of G.obs) if (o.box && o.s > G.s - 4 && o.s < G.s + 4 + G.v * .4 && Math.abs(o.u - G.u) < o.box[0] + 1) room = Math.min(room, Math.abs(o.y - G.y) - o.box[1]);
@@ -1143,7 +1185,7 @@ function bank(dt) {
 function step(dt) {
   G.t += dt;
   if (G.state === 'play') G.v += accel(G.v) * dt;
-  if (G.state === 'menu') { const inShop = panel === 'shop', k = 1 - Math.exp(-3 * dt); G.orbit += dt * .10; G.zoom += ((inShop ? 7.6 : 9.6) - G.zoom) * k; G.thr += ((inShop ? .5 : 0) - G.thr) * k; }
+  if (G.state === 'menu') { const inShop = panel === 'shop', k = 1 - Math.exp(-3 * dt); G.orbit += dt * .10; G.zoomV += (((inShop ? 7.6 : 9.6) - G.zoom) * 9 - G.zoomV * 6) * dt; G.zoom += G.zoomV * dt; G.thr += ((inShop ? .5 : 0) - G.thr) * k; }
   if (G.state === 'dead') { G.v *= Math.exp(-3.2 * dt); G.dead += dt; if (G.dead > 1.1 && !panel) showOver(); }
   const ds = G.v * dt; G.s += ds;
   while (G.nextRow < G.s + VIEW + 40 + 700 * viewOpen(G.s)) addRow();
@@ -1322,11 +1364,11 @@ function draw() {
   };
   if (alive) {
     const A = p => [0, 1, 2].map(i => shipM[i]*p[0] + shipM[4+i]*p[1] + shipM[8+i]*p[2] + shipM[12+i]);
-    for (const [x, y, z, m] of JETS) {
+    for (const [x, y, z, m] of form.jets) {
       const a = A([x, y, z]), fl = rnd(.88, 1.12) * m * (1 + .4 * clamp(G.lift, -.6, 1)), b = A([x, y, z + (2.4 + sp * 3.4) * fl * (.15 + .85 * G.thr)]), pw = G.thr;
       if (pw > .02) { ribbon(a, b, .16, flame.glow, .6 * pw, 0, .9, .1); ribbon(a, A([x, y, z + (1.1 + sp * 1.4) * fl * (.15 + .85 * pw)]), .07, flame.core, .8 * pw, 0, 1.3, .1); point(a, flame.glow, 1.1 * fl, .5 * pw, .45); }
     }
-    if (Math.abs(G.vu) > 8 || Math.abs(G.vy) > 9) for (const x of [-2.15, 2.15]) ribbon(A([x, -.05, 1.7]), A([x, -.05, 6.5]), .025, [1, 1, 1], .35, 0);
+    if (Math.abs(G.vu) > 8 || Math.abs(G.vy) > 9) for (const m of [-1, 1]) { const [x, y, z] = form.tips; ribbon(A([x * m, y, z]), A([x * m, y, z + 4.8]), .025, [1, 1, 1], .35, 0); }
     if (G.shield) point(at(G.s, G.u, G.y + .1), [.15, .6, 1], 7.5, .34 + Math.sin(G.t * 6) * .06);
     // weicher Kontaktschatten als Höhenhilfe, auch wenn der Canyonboden schon im Schatten liegt
     const h = clamp(1 - G.y / 22, .2, 1) * .55, g = groundAt(G.s, G.u) + .22, C = at(G.s, G.u, g);
@@ -1420,6 +1462,7 @@ Object.entries({
   it: ['Negozio', 'Vernice', 'Motore', 'Potenziamenti', 'Attivo', 'Scegli', 'Al massimo', 'Agilità', 'Scudo iniziale', 'Indietro', n => `Ti mancano ${n} monete.`, n => `Monete raccolte: ${n}.`, 'Raccogli monete e spendile nel negozio.'],
 }).forEach(([l, [shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned, hint]]) => { Object.assign(LANGS[l], { shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned }); LANGS[l].intro += ' ' + hint; });
 for (const [l, b] of Object.entries({ de: ['Canyon', 'Ausgetrockneter Canyon', 'Wüste', 'Offenes Meer'], en: ['Canyon', 'Dried-up canyon', 'Desert', 'Open sea'], es: ['Cañón', 'Cañón seco', 'Desierto', 'Mar abierto'], fr: ['Canyon', 'Canyon asséché', 'Désert', 'Pleine mer'], it: ['Canyon', 'Canyon prosciugato', 'Deserto', 'Mare aperto'] })) LANGS[l].biomes = b;
+for (const [l, t] of Object.entries({ de: 'Form', en: 'Shape', es: 'Forma', fr: 'Forme', it: 'Forma' })) LANGS[l].form = t;
 Object.entries({
   de: ['Weltrangliste', 'Dein Name in der Rangliste', 'Speichern', 'Eintrag löschen', 'Lädt …', 'Noch keine Einträge. Hol dir Platz 1!', 'Keine Verbindung zur Rangliste.', 'Name und Rekord sind für alle sichtbar. Nimm am besten einen Spitznamen.', 'Der Name braucht 2 bis 16 Zeichen.', n => `Weltrang: Platz ${n}`, 'Gespeichert. Flieg los, dann stehst du in der Liste.', 'Dein Eintrag ist gelöscht.'],
   en: ['World ranking', 'Your name in the ranking', 'Save', 'Delete entry', 'Loading …', 'No entries yet. Grab first place!', 'Cannot reach the ranking.', 'Everyone can see your name and best score. A nickname works best.', 'The name needs 2 to 16 characters.', n => `World rank: ${n}`, 'Saved. Take off to appear in the list.', 'Your entry has been deleted.'],
@@ -1582,12 +1625,12 @@ const noInput = () => { input.l = input.r = input.u = input.d = 0; input.drag = 
 function start() {
   sound.init(); sound.step = 0; paused = false; autoScale = 1; pace.n = pace.sum = 0; noInput(); dressShip();
   if (G.state === 'menu') { G.state = 'launch'; G.lt = 0; G.orbit = Math.atan2(Math.sin(G.orbit), Math.cos(G.orbit)); sound.ignite(); }
-  else { reset('launch'); skipLift(); }
+  else { reset('launch'); G.lt = LIFT; }
   $('best').textContent = fmt(best); $('hud').classList.add('off'); show(null); document.activeElement?.blur(); holdMouse();
   // Handy: Vollbild und Querformat festhalten, wo der Browser es erlaubt
   if (touch.matches && !document.fullscreenElement) try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape'))?.catch(() => {}); } catch {}
 }
-const skipLift = () => { if (G.state === 'launch' && G.lt < LIFT) G.lt = LIFT; };
+const skipLift = () => { if (G.state === 'launch' && G.lt < LIFT) G.skip = true; };
 function setPause(p) {
   if (G.state !== 'play' || p === paused) return;
   paused = p; noInput(); show(p ? 'pause' : null); if (!p) { document.activeElement?.blur(); holdMouse(); }
@@ -1696,13 +1739,14 @@ async function leave() {
 
 /* ---------- Shop-Oberfläche ---------- */
 const css = c => `rgb(${c.map(x => Math.round(Math.min(1, x) ** (1 / 2.2) * 255)).join()})`;
+const T_ICON = /^polygon/;
 function renderShop() {
   for (const e of document.querySelectorAll('.wallet')) e.textContent = fmt(shop.coins);
   const box = $('goods'), focus = document.activeElement?.dataset?.key; box.replaceChildren();
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const card = (parent, key, name, swatch, price, state, act, preview) => {
     const b = el('button', 'item'); b.type = 'button'; b.dataset.key = key;
-    if (swatch) { const s = el('span', 'swatch'); s.style.background = swatch; b.append(s); }
+    if (swatch) { const s = el('span', 'swatch'); if (T_ICON.test(swatch)) { s.classList.add('shape'); s.style.clipPath = swatch; } else s.style.background = swatch; b.append(s); }
     b.append(el('span', 'name', name)); const tag = el('span', 'tag', state || fmt(price)); if (!state) tag.classList.add('price'); b.append(tag);
     if (state === tr('active')) b.setAttribute('aria-pressed', 'true');
     if (!state && price > shop.coins) b.classList.add('poor'); if (state === tr('max')) b.classList.add('full');
@@ -1710,11 +1754,11 @@ function renderShop() {
   };
   const buy = (price, done) => { if (price > shop.coins) { sound.deny(); $('shopnote').textContent = tr('missing')(fmt(price - shop.coins)); return; } shop.coins -= price; done(); $('shopnote').textContent = ''; if (price) sound.orb(); dressShip(); saveShop(); renderShop(); };
   const section = title => { const s = el('div', 'goodsec'); s.append(el('h3', '', tr(title))); const g = el('div', 'items'); s.append(g); box.append(s); return g; };
-  for (const [title, T, slot] of [['paint', SKINS, 'skin'], ['glow', FLAMES, 'flame']]) {
+  for (const [title, T, slot] of [['form', FORMS, 'form'], ['paint', SKINS, 'skin'], ['glow', FLAMES, 'flame']]) {
     const g = section(title);
     for (const [k, it] of Object.entries(T)) { const owned = !it.price || shop.own.includes(k), on = shop[slot] === k;
-      card(g, k, it.name, slot === 'skin' ? `linear-gradient(115deg, ${css(it.main)} 62%, ${css(it.trim)} 62%)` : `radial-gradient(circle, ${css(it.core)} 15%, ${css(it.glow)} 70%)`, it.price, on ? tr('active') : owned ? tr('choose') : '',
-        () => buy(owned ? 0 : it.price, () => { if (!owned) shop.own.push(k); shop[slot] = k; }), () => slot === 'skin' ? dressShip(k) : dressShip(shop.skin, k)); }
+      card(g, k, it.name, slot === 'form' ? `polygon(${it.icon})` : slot === 'skin' ? `linear-gradient(115deg, ${css(it.main)} 62%, ${css(it.trim)} 62%)` : `radial-gradient(circle, ${css(it.core)} 15%, ${css(it.glow)} 70%)`, it.price, on ? tr('active') : owned ? tr('choose') : '',
+        () => buy(owned ? 0 : it.price, () => { if (!owned) shop.own.push(k); shop[slot] = k; }), () => dressShip({ [slot]: k })); }
   }
   const g = section('upgrades');
   for (const [k, prices] of Object.entries(UPGRADES)) { const l = shop.up[k], full = l >= prices.length; card(g, k, tr(k) + (prices.length > 1 ? ` ${l}/${prices.length}` : ''), '', prices[l], full ? tr('max') : '', () => { if (!full) buy(prices[l], () => shop.up[k]++); }); }
