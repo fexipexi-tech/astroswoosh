@@ -1908,7 +1908,7 @@ for (const n of ['mousedown', 'mouseup', 'auxclick']) addEventListener(n, e => {
 document.addEventListener('pointerlockchange', () => { if (!locked() && !panel) setPause(true); });
 canvas.addEventListener('pointermove', e => {
   const d = input.drag; if (!d || d.id !== e.pointerId) return;
-  const k = 34 / Math.min(view2d.w, 620);
+  const k = (e.pointerType === 'touch' ? 56 : 34) / Math.min(view2d.w, 620);       // Weg des Schiffs je Bildpunkt, mit dem Finger empfindlicher
   if (e.pointerType === 'touch') {                                     // schneller Wisch zur Seite: Rolle
     const x = fingerX(e), now = performance.now(); if (!d.ft || now - d.ft > 150) { d.ft = now; d.fx = x; }
     if (Math.abs(x - d.fx) > Math.min(view2d.w, 620) * .24) { barrelRoll(Math.sign(x - d.fx)); d.ft = 0; }
