@@ -41,6 +41,7 @@
   button:hover { background:#ff9a63; }
   button:focus-visible { outline:3px solid var(--sand); outline-offset:3px; }
   kbd { font:inherit; font-weight:700; border:1px solid rgba(255,227,189,.55); border-radius:3px; padding:0 7px; }
+  .finger { display:none; } @media (pointer:coarse) { .finger { display:block; } .keys { display:none; } }
   .row { display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
   button.alt, .langs button { background:rgba(28,13,20,.55); color:var(--sand); box-shadow:inset 0 0 0 1px rgba(255,227,189,.5); }
   button.alt:hover, .langs button:hover { background:rgba(255,227,189,.18); }
@@ -49,7 +50,7 @@
   .coin { width:.82em; height:.82em; border-radius:50%; background:radial-gradient(circle,#ffe9a8 28%,#e39a1c 32% 58%,#ffd166 62%); }
   #toShop { display:inline-flex; align-items:center; gap:12px; }
   .shophead { display:flex; align-items:baseline; gap:24px; font-size:28px; font-weight:700; }
-  #goods { width:100%; max-width:440px; max-height:min(calc(var(--vh)*66),640px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,227,189,.45) transparent; margin-top:10px; padding:4px 6px 4px 3px; }
+  #goods { width:100%; max-width:440px; max-height:min(calc(var(--vh)*66),640px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,227,189,.45) transparent; margin-top:10px; padding:4px 6px 4px 3px; touch-action:pan-x pan-y; }
   .goodsec h3 { font-size:19px; font-weight:400; margin:14px 0 8px; }
   .items { display:grid; gap:6px; }
   .item { display:flex; align-items:center; gap:12px; width:100%; font-size:19px; padding:9px 14px; text-align:left; background:rgba(28,13,20,.68); color:var(--sand); }
@@ -81,8 +82,7 @@
   #menu { padding-top:calc(max(18px,var(--it)) + 66px); }
   #toSettings { position:fixed; z-index:2; left:calc(24px + var(--il)); top:max(18px,var(--it)); height:48px; padding:0 16px 0 12px; display:inline-flex; align-items:center; gap:9px; font-size:19px; }
   .flat .panel { padding-top:18px; padding-bottom:18px; } .flat #menu { padding-top:calc(max(18px,var(--it)) + 58px); } .flat #menu h1 { font-size:46px; line-height:1; } .flat #menu h1 br { display:none; } .flat #menu p { font-size:16px; line-height:1.4; margin-top:8px; } .flat .panel .row { margin-top:14px; }
-  .flat #goods { max-width:860px; max-height:none; overflow:visible; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:auto 1fr; gap:0 14px; margin-top:0; }
-  .flat .goodsec:nth-child(2), .flat .goodsec:nth-child(3) { grid-row:1 / 3; } .flat .goodsec:nth-child(2) { grid-column:2; } .flat .goodsec:nth-child(3) { grid-column:3; } .flat .goodsec:nth-child(4) { grid-area:2 / 1; }
+  .flat #goods { max-width:300px; max-height:calc(var(--vh)*100 - 158px); margin-top:0; }
   .flat #shop { padding-right:calc(84px + var(--ir)); } .flat .shophead h2 { font-size:28px; } .flat #shopnote { font-size:16px; margin-top:2px; } .flat .items { gap:4px; } .flat .goodsec h3 { margin:6px 0 4px; font-size:17px; }
   .flat .item { font-size:16px; padding:5px 10px; gap:8px; } .flat .swatch { width:22px; height:22px; } .flat #shop .row { margin-top:2px; } .flat #shop .row button, .flat #settings .row button { padding:9px 28px; font-size:20px; }
   .flat #settings.on { display:grid; grid-template-columns:repeat(2,minmax(0,360px)); column-gap:32px; align-content:safe end; } .flat #settings h2, .flat #settings .row { grid-column:1/-1; }
@@ -124,7 +124,8 @@
   <button class="alt" id="toSettings"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="2"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.35 5.35l1.85 1.85M16.8 16.8l1.85 1.85M5.35 18.65l1.85-1.85M16.8 7.2l1.85-1.85"/></svg><span data-t="settings"></span></button>
   <h1>Astro<br>swoosh</h1>
   <p data-t="intro"></p>
-  <p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span data-t="steer"></span><br>
+  <p class="finger" data-t="swipe"></p>
+  <p class="keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span data-t="steer"></span><br>
      <kbd>P</kbd> <span data-t="kPause"></span> <kbd>M</kbd> <span data-t="kMute"></span></p>
   <div class="row"><button id="start" data-t="start"></button><button class="alt" id="toShop"><span data-t="shop"></span> <span class="purse"><i class="coin"></i><span class="wallet"></span></span></button><button class="alt" id="toRanks" data-t="ranks"></button></div>
 </div>
@@ -247,7 +248,7 @@ function program(vs, fs, feedback) {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
   }
-  ['aP', 'aC', 'aN'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+  ['aP', 'aC', 'aN', 'aX', 'aY', 'aZ', 'aT', 'aS'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
   if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
@@ -331,13 +332,13 @@ float edge(vec3 c){ vec3 a = abs(c*2.-1.); return smoothstep(1., .9, max(a.x, ma
 
 /* Physikalisch basiertes Material: GGX-Glanz, Fresnel, Triplanar-Texturen, Himmelslicht, Streuung in der Luft */
 const litProg = program(`
-in vec3 aP, aN; in vec4 aC; uniform mat4 uVP, uM; uniform vec3 uS, uCamT; uniform int uKind;
-out vec3 vR, vN, vO, vL; out vec4 vC;
-void main(){ vec4 w = uM*vec4(aP,1.); vR = w.xyz; vC = aC; vN = mat3(uM)*(aN/(uS*uS));
-  if (uKind == 0 || uKind == 4) { vO = w.xyz + uCamT; vL = aN; } else { vO = aP*uS; vL = aN/uS; }
-  gl_Position = uVP*w; }`, `
-in vec3 vR, vN, vO, vL; in vec4 vC; out vec4 o;
-uniform mat4 uM; uniform vec3 uS, uTint, uFog, uSide; uniform float uCamY, uTime, uFar, uCamS, uGlow, uOpen, uSea; uniform int uKind, uNL; uniform vec3 uLP[6], uLC[6];
+in vec3 aP, aN, aX, aY, aZ, aT, aS; in vec4 aC; uniform mat4 uVP; uniform vec3 uCamT; uniform int uKind;    // aX..aS: Lage und Größe je Exemplar (Instancing)
+out vec3 vR, vN, vO, vL; out vec4 vC; flat out mat3 vRt;
+void main(){ mat3 M = mat3(aX, aY, aZ); vR = M*aP + aT; vC = aC; vN = M*(aN/(aS*aS)); vRt = mat3(aX/aS.x, aY/aS.y, aZ/aS.z);
+  if (uKind == 0 || uKind == 4) { vO = vR + uCamT; vL = aN; } else { vO = aP*aS; vL = aN/aS; }
+  gl_Position = uVP*vec4(vR,1.); }`, `
+in vec3 vR, vN, vO, vL; in vec4 vC; flat in mat3 vRt; out vec4 o;
+uniform vec3 uTint, uFog, uSide; uniform float uCamY, uTime, uFar, uCamS, uGlow, uOpen, uSea; uniform int uKind, uNL; uniform vec3 uLP[6], uLC[6];
 uniform sampler2DArray uA, uB; ${COMMON} ${SHADOW}
 float shadow(vec3 p){ vec3 c = (uLVP*vec4(p,1.)).xyz*.5+.5; float s = 0., t = 1./float(textureSize(uShadow,0).x);
   for (int i = 0; i < 5; i++) { vec2 q = i==0?vec2(0.):vec2(i<3?-1.:1., (i&1)==1?-1.:1.)*1.1; s += texture(uShadow, vec3(c.xy+q*t, c.z)); }
@@ -355,7 +356,7 @@ void main(){
   float dist = length(vR), y = uKind == 0 ? vC.b : vR.y + uCamY; vec3 v = -vR/dist, g = normalize(cross(dFdx(vR), dFdy(vR)));
   if (dot(g,v) < 0.) g = -g; vec3 n = normalize(vN), l = normalize(vL); if (dot(n,g) < 0.) { n = -n; }
   vec3 al = vec3(.5), em = vec3(0.); float ro = .8, me = 0., ao = 1.;
-  mat3 Rt = mat3(uM[0].xyz/uS.x, uM[1].xyz/uS.y, uM[2].xyz/uS.z);
+  mat3 Rt = vRt;
   vec3 w = pow(abs(l), vec3(4.)); w /= w.x+w.y+w.z;
   vec4 a, b, a2, b2; vec3 d, d2; float mask = 0.;
   if (uKind <= 2) {                                              // Canyon (0), lose Felsen (1), Hindernisse (2): alles derselbe Sandstein
@@ -379,7 +380,8 @@ void main(){
     else if (vC.a < 0.) { al = vC.rgb; ro = .06; }
     else { tri(vO/2.6, w, 3., a, b, d); al = a.rgb*vC.rgb; ro = b.z; me = .55; ao = b.w*vC.a; n = normalize(n + Rt*d*.8); if (uGlow > 1.5) { em = vC.rgb*(.30+.45*max(dot(n,v),0.)); ro = .3; } }   // Münzen glimmen leicht
   } else {                                                       // Wasser
-    vec2 q = vO.xz; vec2 f = texture(uB, vec3(q/12.+vec2(.01,.05)*uTime,1.)).xy + texture(uB, vec3(q.yx/16.+vec2(.04,-.02)*uTime,1.)).xy - 1.;
+    vec2 q = vO.xz; if (vC.g > 0. && 1.25-2.2*vC.g-.56*vC.b < (texture(uA, vec3(q/24.,0.)).a*.55+texture(uA, vec3(q.yx/8.,1.)).a*.25)*smoothstep(0., .3, vC.g)) discard;   // austrocknender Fluss läuft in Pfützen aus
+    vec2 f = texture(uB, vec3(q/12.+vec2(.01,.05)*uTime,1.)).xy + texture(uB, vec3(q.yx/16.+vec2(.04,-.02)*uTime,1.)).xy - 1.;
     n = normalize(vec3(f.x*.16, 1., f.y*.16)*vec3(exp(-dist*.01),1.,exp(-dist*.01)));
     al = vec3(.035,.075,.075); ro = .16;
     float sea = vC.r; if (sea > .01) {                           // offenes Meer: Dünung und Wellen, in der Ferne geglättet
@@ -412,7 +414,7 @@ void main(){
   o = vec4(c, mask);
 }`);
 
-const depthProg = program(`in vec3 aP; uniform mat4 uLVP, uM; void main(){ gl_Position = uLVP*(uM*vec4(aP,1.)); }`, `void main(){}`);
+const depthProg = program(`in vec3 aP, aX, aY, aZ, aT; uniform mat4 uLVP; void main(){ gl_Position = uLVP*vec4(mat3(aX, aY, aZ)*aP + aT, 1.); }`, `void main(){}`);
 
 const fxProg = program(`
 in vec3 aP; in vec4 aC; uniform mat4 uVP; uniform float uPx, uPoint; out vec4 vC;
@@ -448,6 +450,29 @@ void main(){
     s += mix(mix(.6, 1., uOpen), texture(uShadow, c), e); w += 1.; }
   o = vec4(s/w);
 }`);
+/* Kontaktschatten: vom sichtbaren Punkt ein kurzes Stück zum Licht laufen und prüfen, ob im Tiefenbild etwas davorsteht.
+   Fängt die feinen Schatten direkt am Berührungspunkt, für die die Schattenkarte zu grob ist. Im Hangar kommt das Licht von den Deckenlampen. */
+const contactProg = program(FULL, `
+in vec2 vUV; out vec4 o; uniform mat4 uVP; uniform vec3 uSun; uniform float uN, uCamS; ${RECON} ${SHADOW}
+vec3 pos(vec2 u){ return ray(u)*linZ(u); }
+void main(){
+  float z = linZ(vUV); o = vec4(1., min(z/160., 1.), 0., 1.); if (z > 150.) return;
+  vec2 e = 1./vec2(textureSize(uDepth,0)); vec3 p = ray(vUV)*z;
+  vec3 a = pos(vUV+vec2(e.x,0.))-p, b = p-pos(vUV-vec2(e.x,0.)), c = pos(vUV+vec2(0.,e.y))-p, d = p-pos(vUV-vec2(0.,e.y));
+  vec3 n = normalize(cross(dot(a,a) < dot(b,b) ? a : b, dot(c,c) < dot(d,d) ? c : d)); if (dot(n,p) > 0.) n = -n;
+  bool cave = uCamS - p.z < 0.; float lit = cave ? 0. : texture(uShadow, (uLVP*vec4(p+n*.15,1.)).xyz*.5+.5);
+  vec3 L = cave ? normalize(vec3(-p.x*.02,1.,.12)) : lit > .5 ? uSun : normalize(uSun+vec3(0.,.75,0.)); float nl       // im Schatten der Wände zählt das Himmelslicht von schräg oben
+   = dot(n,L); if (nl < .04) return;
+  float len = cave ? 1.7 : .7+z*.03, k = (cave ? .62 : mix(.55, .60, lit))*smoothstep(.04, .25, nl)*smoothstep(150., 70., z); if (k < .02) return;
+  p += n*(.012+z*.002); float j = ign(gl_FragCoord.xy);
+  for (float i = 0.; i < uN; i++) { float t = (i+j+.15)/uN; t *= t; vec3 q = p + L*len*t; vec4 h = uVP*vec4(q,1.); vec2 u = h.xy/h.w*.5+.5; if (h.w < .3 || any(greaterThan(abs(u-.5), vec2(.5)))) break;
+    float gap = dot(q,uF)-linZ(u); if (gap > .008+z*.0012 && gap < .5+len*.3) { o.r = 1.-k*(1.-t*t); break; } }
+}`);
+/* glättet das Rauschen, ohne über Kanten zu verschmieren, und wird mit dem Bild malgenommen */
+const contactMix = program(FULL, `in vec2 vUV; out vec4 o; uniform sampler2D uTex;
+void main(){ ivec2 c = ivec2(gl_FragCoord.xy), m = textureSize(uTex,0)-1; float z = texelFetch(uTex,c,0).g, s = 0., w = 0.;
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec4 t = texelFetch(uTex, clamp(c+ivec2(x,y), ivec2(0), m), 0); float k = max(0., 1.-abs(t.g-z)/(z*.03+.0005))+1e-4; s += t.r*k; w += k; }
+  o = vec4(vec3(s/w), 1.); }`);
 const bloomDown = program(FULL, `in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform vec2 uPix; uniform float uFirst;
 void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) { vec3 s = min(texture(uTex, vUV + (vec2(i&1, i>>1)*2.-1.)*uPix).rgb, 40.); if (uFirst > .5) { float l = max(s.r,max(s.g,s.b)); s *= max(l-.9,0.)/(l+.6); } c += s*.25; } o = vec4(c,1.); }`);
 const bloomUp = program(FULL, `in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform vec2 uPix;
@@ -507,9 +532,9 @@ const skyMap = hdrTex(256, 128, gl.REPEAT), skyFbo = makeFbo(skyMap);
 gl.bindTexture(gl.TEXTURE_2D, skyMap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
 const QUALITY = {
-  low:  { scale: .60, msaa: 0, shadow: 1024, shafts: 8,  blur: 7,  parts: .3 },
-  mid:  { scale: .85, msaa: 2, shadow: 2048, shafts: 12, blur: 12, parts: .6 },
-  high: { scale: 1.0, msaa: 4, shadow: 2048, shafts: 18, blur: 16, parts: 1 },
+  low:  { scale: .60, msaa: 0, shadow: 1024, shafts: 8,  contact: 0,  blur: 7,  parts: .3 },
+  mid:  { scale: .85, msaa: 2, shadow: 2048, shafts: 12, contact: 8,  blur: 12, parts: .6 },
+  high: { scale: 1.0, msaa: 4, shadow: 2048, shafts: 18, contact: 14, blur: 16, parts: 1 },
 };
 let buf = null, shadowMap = null;
 function setupBuffers(W, H, q) {
@@ -525,6 +550,7 @@ function setupBuffers(W, H, q) {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r);
     }
   }
+  if (QUALITY[q].contact) { b.contact = T(HDR ? makeTex(W, H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST) : makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST)); b.contactFbo = F(makeFbo(b.contact)); }
   const w2 = Math.max(1, W >> 1), h2 = Math.max(1, H >> 1);
   b.shaft = T(makeTex(w2, h2, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR)); b.shaftFbo = F(makeFbo(b.shaft)); b.sw = w2; b.sh = h2;
   for (let i = 1, w = w2, h = h2; i <= 6 && w > 4 && h > 4; i++, w >>= 1, h >>= 1) { const t = T(hdrTex(w, h)); b.bloom.push({ t, w, h, f: F(makeFbo(t)) }); }
@@ -546,13 +572,15 @@ function vnoise(x, y, z = 0) {                                    // Value Noise
 }
 const fbm = (x, y, z, o = 4) => { let s = 0, a = .5, n = 0; for (let i = 0; i < o; i++) { s += a * vnoise(x, y, z); n += a; x = x * 2.03 + 11; y = y * 2.03 + 5; z *= 2.03; a *= .5; } return s / n; };
 
+let meshId = 0;
 function upload(data, idx, ibo) {                                // Position 3, Normale 3, Farbe 4
   const vao = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), gl.STATIC_DRAW);
   for (const [i, n, o] of [[0, 3, 0], [2, 3, 12], [1, 4, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, o); }
+  for (let i = 3; i < 8; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); }      // Lage je Exemplar, kommt beim Zeichnen aus inst
   let own = null; if (!ibo) { ibo = own = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW); } else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < data.length; i += 10) for (let k = 0; k < 3; k++) { const x = data[i + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
-  gl.bindVertexArray(null); return { vao, vbo, own, n: idx.length, mid: lo.map((x, k) => (x + hi[k]) / 2), half: lo.map((x, k) => (hi[k] - x) / 2) };
+  gl.bindVertexArray(null); return { id: ++meshId, vao, vbo, own, n: idx.length, mid: lo.map((x, k) => (x + hi[k]) / 2), half: lo.map((x, k) => (hi[k] - x) / 2) };
 }
 /* Sichtprüfung: die sechs Grenzebenen eines Blickfelds und der Test, ob die Hüllbox eines Netzes hineinragt.
    Was ganz außerhalb liegt, wird nicht gezeichnet. */
@@ -567,7 +595,24 @@ function inView(m, T, planes, pad) {
   }
   return true;
 }
-const drawn = { all: 0, seen: 0, cast: 0 };                         // Zähler des letzten Bildes: alle Netze, davon im Bild, in der Schattenkarte
+const drawn = { all: 0, seen: 0, cast: 0, calls: 0 };               // Zähler des letzten Bildes: alle Netze, davon im Bild, in der Schattenkarte, Zeichenaufrufe
+/* Instancing: Gleiche Netze (Felsen, Säulen, Münzen ...) werden gesammelt und in einem einzigen Aufruf gezeichnet.
+   Je Exemplar 15 Zahlen: drei Achsen, Ort, Skalierung. Alle Exemplare eines Bildes liegen in einem Puffer. */
+const inst = {
+  buf: gl.createBuffer(), data: new Float32Array(15 * 512), n: 0,
+  group(list, one) {
+    const sets = new Map(); for (const e of list) { const k = e[0].id * 8 + (one ? 0 : e[3]), g = sets.get(k); if (g) g.push(e); else sets.set(k, [e]); }
+    return [...sets.values()].map(g => { const at = this.n; for (const [, T, s] of g) {
+      if ((this.n + 1) * 15 > this.data.length) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
+      const D = this.data; let o = this.n++ * 15; for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) D[o++] = T[c * 4 + r]; D[o++] = s[0]; D[o++] = s[1]; D[o] = s[2]; }
+      return { m: g[0][0], kind: g[0][3], at, count: g.length }; });
+  },
+  send() { gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * 15), gl.DYNAMIC_DRAW); },
+  draw({ m, at, count }) {
+    gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); for (let i = 0; i < 5; i++) gl.vertexAttribPointer(3 + i, 3, gl.FLOAT, false, 60, at * 60 + i * 12);
+    gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, count); drawn.calls++;
+  },
+};
 function makeFx() {
   const vao = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); return { vao, vbo };
@@ -636,7 +681,7 @@ function buildChunk(k, len = CHUNK) {
   const STEP = len / ROWS, s0 = k * len, X0 = pathX(s0), Y0 = pathY(s0), W = NJ * 2, rows = [], s1 = s0 + len, big = [];
   for (let c = Math.round(s0 / 60); c < s1 / 60; c++) { const b = landmark(c); if (b) big.push(b); }
   const deep = seaAt(s0) === 1 && seaAt(s1) === 1, dried = dryAt(s0) === 1 && dryAt(s1) === 1;
-  const water = dried ? null : new Shape().grid(deep ? 6 : 15, 1, (a, b) => { const s = s0 + a * len; return [(b * 2 - 1) * (seaAt(s0) + seaAt(s1) > 0 ? 2200 : 14) + pathX(s) - X0, pathY(s) - Y0 - 1.15 - 2.2 * dryAt(s), -a * len]; }, p => [seaAt(s0 - p[2]), 1, 1, 1]).mesh();
+  const water = dried ? null : new Shape().grid(deep ? 6 : 15, 2, (a, b) => { const s = s0 + a * len; return [(b * 2 - 1) * (seaAt(s0) + seaAt(s1) > 0 ? 2200 : 14) + pathX(s) - X0, pathY(s) - Y0 - 1.15 - 2.2 * dryAt(s), -a * len]; }, p => [seaAt(s0 - p[2]), dryAt(s0 - p[2]), Math.min(1, Math.abs(p[0] + X0 - pathX(s0 - p[2])) / 14), 1]).mesh();      // Meer, Trockenheit, Abstand zur Mitte
   if (deep) return { vao: null, k, s0, X0, Y0, water, big, decor: [], arch: null };     // unter dem offenen Meer braucht es keinen Boden
   for (let r = -1; r <= ROWS + 1; r++) { const s = s0 + r * STEP, l = []; canyonLine(s, -1, l); canyonLine(s, 1, l); const dx = pathX(s) - X0, dy = pathY(s) - Y0; for (const p of l) { p[0] += dx; p[1] += dy; } rows.push(l); }
   const D = new Float32Array((ROWS + 1) * W * 10); let o = 0;
@@ -867,9 +912,9 @@ const ease = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 1
 /* Kamera im Hangar: umkreist das Schiff, beim Abflug schwenkt sie hinter das Heck */
 function hangarView(cam, tgt, asp) {
   if (G.state !== 'menu' && G.state !== 'launch') return;
-  const lt = G.state === 'launch' ? G.lt : 0, turn = ease(lt / 3.4), k = ease((lt - 1) / (LIFT + ROLL - 1)), a = G.orbit * (1 - turn), R = lerp(G.zoom, 10.5, turn), wide = clamp((asp - .65) / .45, 0, 1);
-  const P = [pathX(G.s) + G.u, pathY(G.s) + G.y, -G.s], sh = lerp(0, G.zoom * .34, wide) * (1 - turn), dn = lerp(G.zoom * .72, .1, wide) * (1 - turn);
-  const c = [P[0] + Math.sin(a) * R, P[1] + lerp(2.3 + (calm ? 0 : .28 * Math.sin(G.t * .45)), 3.1, turn), P[2] + Math.cos(a) * R], t = [P[0] - Math.cos(a) * sh, P[1] - dn, P[2] + Math.sin(a) * sh];
+  const lt = G.state === 'launch' ? G.lt : 0, turn = ease(lt / 3.4), k = ease((lt - 1) / (LIFT + ROLL - 1)), q = G.aim * (1 - turn), a = lerp(G.orbit, G.aimA, G.aim) * (1 - turn), zoom = lerp(G.zoom, 4.6, G.aim), R = lerp(zoom, 10.5, turn), wide = clamp((asp - .65) / .45, 0, 1);
+  const P = [pathX(G.s) + G.u, pathY(G.s) + G.y, -G.s + 1.6 * q], sh = lerp(0, zoom * .34, wide) * (1 - turn), dn = lerp(zoom * .72, .1, wide) * (1 - turn);       // q: Nahaufnahme der Düsen im Shop
+  const c = [P[0] + Math.sin(a) * R, P[1] + lerp(lerp(2.3 + (calm ? 0 : .28 * Math.sin(G.t * .45)), 1.15, G.aim), 3.1, turn), P[2] + Math.cos(a) * R], t = [P[0] - Math.cos(a) * sh, P[1] - dn, P[2] + Math.sin(a) * sh];
   for (let i = 0; i < 3; i++) { cam[i] = lerp(c[i], cam[i], k); tgt[i] = lerp(t[i], tgt[i], k); }
 }
 /* Abflug: zünden, abheben, Fahrwerk einziehen, aus dem Tor beschleunigen */
@@ -1045,7 +1090,7 @@ let G;
 function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
-    camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, boost: false, skip: false, hurry: 0,
+    camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, aim: 0, aimV: 0, aimA: 0, boost: false, skip: false, hurry: 0,
     roll: 0, rollV: 0, nose: 0, noseV: 0, lift: 0, slip: 0 };
   if (state !== 'play') Object.assign(G, { s: -PARK, v: 0, y: PARK_Y, thr: 0, gear: 1, orbit: .62 });                 // im Hangar
 }
@@ -1185,7 +1230,11 @@ function bank(dt) {
 function step(dt) {
   G.t += dt;
   if (G.state === 'play') G.v += accel(G.v) * dt;
-  if (G.state === 'menu') { const inShop = panel === 'shop', k = 1 - Math.exp(-3 * dt); G.orbit += dt * .10; G.zoomV += (((inShop ? 7.6 : 9.6) - G.zoom) * 9 - G.zoomV * 6) * dt; G.zoom += G.zoomV * dt; G.thr += ((inShop ? .5 : 0) - G.thr) * k; }
+  if (G.state === 'menu') { const inShop = panel === 'shop', k = 1 - Math.exp(-3 * dt); G.orbit += dt * .10 * (1 - G.aim); G.zoomV += (((inShop ? 7.6 : 9.6) - G.zoom) * 9 - G.zoomV * 6) * dt; G.zoom += G.zoomV * dt; G.thr += ((inShop ? .5 + .3 * G.aim : 0) - G.thr) * k; }
+  if (G.state === 'menu' || G.state === 'launch') {                      // Triebwerksfarbe im Shop gewählt: Kamera fliegt auf kürzestem Weg hinter die Düsen
+    const on = atJets && panel === 'shop' && G.state === 'menu'; if (on && G.aim < .01) { const d = .5 - G.orbit; G.aimA = G.orbit + Math.atan2(Math.sin(d), Math.cos(d)); }
+    G.aimV += (((on ? 1 : 0) - G.aim) * 10 - G.aimV * 6.4) * dt; G.aim += G.aimV * dt;
+  }
   if (G.state === 'dead') { G.v *= Math.exp(-3.2 * dt); G.dead += dt; if (G.dead > 1.1 && !panel) showOver(); }
   const ds = G.v * dt; G.s += ds;
   while (G.nextRow < G.s + VIEW + 40 + 700 * viewOpen(G.s)) addRow();
@@ -1325,12 +1374,17 @@ function draw() {
   const ms = Math.max(G.s, -20) + 150, mid = [pathX(ms), pathY(ms) + 18, -ms], ea = 175, eb = 45 + 215 * S[1], ed = 420, snap = (x, e) => { const t = 2 * e / shadowMap.S; return Math.round(x / t) * t; };
   const la = snap(dot(mid, lr), ea) - dot(cam, lr), lb = snap(dot(mid, lu), eb) - dot(cam, lu), lc = dot(mid, S) - dot(cam, S);
   const LVP = new Float32Array([lr[0]/ea, lu[0]/eb, -S[0]/ed, 0, lr[1]/ea, lu[1]/eb, -S[1]/ed, 0, lr[2]/ea, lu[2]/eb, -S[2]/ed, 0, -la/ea, -lb/eb, lc/ed, 1]);
+  // Nur was im Bild ist, das Nächste zuerst: Verdeckte Stellen dahinter überspringt die Grafikkarte dann ohne Berechnung.
+  // Schatten von Dingen außerhalb des Bilds können hineinfallen, deshalb zählt dort das Blickfeld der Sonne
+  const sunView = viewPlanes(LVP), camView = viewPlanes(VP);
+  const depthOf = ([m, T]) => { const c = m.mid; return f[0] * (T[0]*c[0] + T[4]*c[1] + T[8]*c[2] + T[12]) + f[1] * (T[1]*c[0] + T[5]*c[1] + T[9]*c[2] + T[13]) + f[2] * (T[2]*c[0] + T[6]*c[1] + T[10]*c[2] + T[14]); };
+  const casts = list.filter(e => e[4] && inView(e[0], e[1], sunView, 2)), seen = list.filter(e => inView(e[0], e[1], camView, .1)).map(e => [depthOf(e), e]).sort((a, b) => a[0] - b[0]).map(e => e[1]);
+  drawn.all = list.length; drawn.cast = casts.length; drawn.seen = seen.length; drawn.calls = 0;
+  inst.n = 0; const castSets = inst.group(casts, true), seenSets = inst.group(seen); inst.send();
   bindTex(3, null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowMap.f); gl.viewport(0, 0, shadowMap.S, shadowMap.S); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.useProgram(depthProg.p); gl.uniformMatrix4fv(depthProg.u.uLVP, false, LVP); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
-  // Schatten von Dingen außerhalb des Bilds können hineinfallen, deshalb zählt hier das Blickfeld der Sonne
-  const sunView = viewPlanes(LVP), camView = viewPlanes(VP); drawn.all = list.length; drawn.seen = drawn.cast = 0;
-  for (const [m, mat, , , cast] of list) if (cast && inView(m, mat, sunView, 2)) { drawn.cast++; gl.uniformMatrix4fv(depthProg.u.uM, false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); }
+  for (const g of castSets) inst.draw(g);
   gl.disable(gl.POLYGON_OFFSET_FILL);
 
   // Hauptbild in HDR
@@ -1344,15 +1398,21 @@ function draw() {
   const tl = Math.hypot(1, slope(pathX, G.s + 30)); gl.uniform3f(L.uSide, 1 / tl, 0, slope(pathX, G.s + 30) / tl);
   const lamps = inside && cam[2] > -40 ? hangar.lights : []; gl.uniform1i(L.uNL, lamps.length); gl.uniform1f(L.uCamS, -cam[2]);
   if (lamps.length) { gl.uniform3fv(L['uLP[0]'], lamps.flatMap(l => at(-l[2], l[0], l[1]))); gl.uniform3fv(L['uLC[0]'], lamps.flatMap(l => l.slice(3))); }
-  // Nur was im Bild ist, das Nächste zuerst: Verdeckte Stellen dahinter überspringt die Grafikkarte dann ohne Berechnung
-  const depthOf = ([m, T]) => { const c = m.mid; return f[0] * (T[0]*c[0] + T[4]*c[1] + T[8]*c[2] + T[12]) + f[1] * (T[1]*c[0] + T[5]*c[1] + T[9]*c[2] + T[13]) + f[2] * (T[2]*c[0] + T[6]*c[1] + T[10]*c[2] + T[14]); };
-  const seen = list.filter(e => inView(e[0], e[1], camView, .1)).map(e => [depthOf(e), e]).sort((a, b) => a[0] - b[0]); drawn.seen = seen.length;
-  for (const [, [m, mat, s, kind]] of seen) { gl.uniform1f(L.uGlow, m === M.ship ? G.thr : m === M.coin ? 2 : 1);
-    gl.uniform1i(L.uKind, kind); gl.uniformMatrix4fv(L.uM, false, mat); gl.uniform3fv(L.uS, s); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); }
+  for (const g of seenSets) { gl.uniform1f(L.uGlow, g.m === M.ship ? G.thr : g.m === M.coin ? 2 : 1); gl.uniform1i(L.uKind, g.kind); inst.draw(g); }
 
   gl.useProgram(skyProg.p); L = skyProg.u; gl.uniform1i(L.uSky, 0); gl.uniform3fv(L.uSun, th.skySun); gl.uniform3fv(L.uSunC, th.discC);
   const view = q => { gl.uniform3fv(q.uR, r); gl.uniform3fv(q.uU, u); gl.uniform3fv(q.uF, f); gl.uniform2f(q.uTan, tx, ty); };
   view(L); gl.uniform1f(L.uStars, th.stars[0]); fullscreen();
+
+  // Kontaktschatten: Tiefe auflösen, Schatten berechnen, auf das Bild malnehmen, noch bevor Flammen und Partikel dazukommen
+  if (buf.msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buf.scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buf.resolve); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); }
+  if (buf.contact) {
+    gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, buf.contactFbo); bindTex(5, null); bindTex(4, buf.depth); gl.useProgram(contactProg.p); L = contactProg.u; gl.uniform1i(L.uDepth, 4); gl.uniform1i(L.uShadow, 3);
+    gl.uniformMatrix4fv(L.uVP, false, VP); gl.uniformMatrix4fv(L.uLVP, false, LVP); gl.uniform3fv(L.uSun, S); gl.uniform1f(L.uN, Q.contact); gl.uniform1f(L.uCamS, -cam[2]); view(L); fullscreen();
+    bindTex(4, null); bindTex(5, buf.contact); gl.bindFramebuffer(gl.FRAMEBUFFER, buf.scene); gl.useProgram(contactMix.p); gl.uniform1i(contactMix.u.uTex, 5);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE); fullscreen(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buf.scene);
 
   // Effekte
   const pts = [], tris = [], shade = [];
@@ -1386,7 +1446,7 @@ function draw() {
   gl.uniform3fv(L.uSun, S); gl.uniform3fv(L.uSunC, th.sunC); gl.uniform3fv(L.uFog, th.fog); gl.uniform3fv(L.uShipV, shipV); gl.uniform3fv(L.uR, r); gl.uniform3fv(L.uU, u); gl.uniform1f(L.uDust, Q.parts);
   gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); particles.draw();
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-  if (buf.msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buf.scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buf.resolve); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); }
+  if (buf.msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buf.scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buf.resolve); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
 
   // Lichtschächte in halber Auflösung
   bindTex(4, buf.depth); gl.useProgram(shaftProg.p); L = shaftProg.u; gl.bindFramebuffer(gl.FRAMEBUFFER, buf.shaftFbo); gl.viewport(0, 0, buf.sw, buf.sh);
@@ -1417,35 +1477,35 @@ function adapt(ms) {
 const LANGS = {
   de: { name: 'Deutsch', loc: 'de-DE', best: 'Rekord', shieldOn: 'Schild aktiv',
     intro: 'Flieg so weit du kannst durch den Canyon. Jeder Meter zählt einen Punkt, und du wirst immer schneller.',
-    steer: 'oder Pfeiltasten zum Steuern, am Handy mit dem Finger ziehen.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
+    steer: 'oder Pfeiltasten zum Steuern, oder mit gedrückter Maustaste ziehen.', swipe: 'Zieh mit dem Finger, um zu steuern. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
     start: 'Losfliegen', settings: 'Einstellungen', pause: 'Pause', resume: 'Weiterfliegen', menu: 'Hauptmenü', again: 'Nochmal fliegen',
     language: 'Sprache', music: 'Musik', sfx: 'Effekte', back: 'Fertig', mute: 'Ton ausschalten', unmute: 'Ton einschalten',
     crashed: 'Abgestürzt', record: 'Neuer Rekord!', close: 'Knapp!', shieldLost: 'Schild verloren', shieldGot: 'Schild geladen', sector: 'Sektor',
     detail: (m, t, n) => `${m} Meter in ${t} Sekunden, ${n}-mal knapp vorbei.`, yourBest: b => `Dein Rekord: ${b}.` },
   en: { name: 'English', loc: 'en-GB', best: 'Best', shieldOn: 'Shield active',
     intro: 'Fly as far as you can through the canyon. Every metre scores a point, and you keep getting faster.',
-    steer: 'or arrow keys to steer, on a phone drag with your finger.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
+    steer: 'or arrow keys to steer, or hold the mouse button and drag.', swipe: 'Drag with your finger to steer. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
     start: 'Take off', settings: 'Settings', pause: 'Paused', resume: 'Keep flying', menu: 'Main menu', again: 'Fly again',
     language: 'Language', music: 'Music', sfx: 'Effects', back: 'Done', mute: 'Turn sound off', unmute: 'Turn sound on',
     crashed: 'You crashed', record: 'New record!', close: 'Close one!', shieldLost: 'Shield lost', shieldGot: 'Shield charged', sector: 'Sector',
     detail: (m, t, n) => `${m} metres in ${t} seconds, near misses: ${n}.`, yourBest: b => `Your best: ${b}.` },
   es: { name: 'Español', loc: 'es-ES', best: 'Récord', shieldOn: 'Escudo activo',
     intro: 'Vuela lo más lejos que puedas por el cañón. Cada metro vale un punto y vas cada vez más rápido.',
-    steer: 'o las flechas para dirigir; en el móvil, arrastra el dedo.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
+    steer: 'o las flechas para dirigir, o arrastra con el botón del ratón pulsado.', swipe: 'Arrastra el dedo para dirigir. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
     start: 'Despegar', settings: 'Ajustes', pause: 'Pausa', resume: 'Seguir volando', menu: 'Menú principal', again: 'Volar otra vez',
     language: 'Idioma', music: 'Música', sfx: 'Efectos', back: 'Listo', mute: 'Desactivar sonido', unmute: 'Activar sonido',
     crashed: 'Te has estrellado', record: '¡Nuevo récord!', close: '¡Por poco!', shieldLost: 'Escudo perdido', shieldGot: 'Escudo cargado', sector: 'Sector',
     detail: (m, t, n) => `${m} metros en ${t} segundos, pasadas rozando: ${n}.`, yourBest: b => `Tu récord: ${b}.` },
   fr: { name: 'Français', loc: 'fr-FR', best: 'Record', shieldOn: 'Bouclier actif',
     intro: 'Vole le plus loin possible dans le canyon. Chaque mètre rapporte un point et tu vas de plus en plus vite.',
-    steer: 'ou les flèches pour piloter ; sur mobile, fais glisser ton doigt.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
+    steer: 'ou les flèches pour piloter, ou glisse en maintenant le bouton de la souris.', swipe: 'Fais glisser ton doigt pour piloter. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
     start: 'Décoller', settings: 'Réglages', pause: 'Pause', resume: 'Continuer', menu: 'Menu principal', again: 'Rejouer',
     language: 'Langue', music: 'Musique', sfx: 'Effets', back: 'Terminé', mute: 'Couper le son', unmute: 'Activer le son',
     crashed: 'Tu t’es écrasé', record: 'Nouveau record !', close: 'De justesse !', shieldLost: 'Bouclier perdu', shieldGot: 'Bouclier chargé', sector: 'Secteur',
     detail: (m, t, n) => `${m} mètres en ${t} secondes, frôlements : ${n}.`, yourBest: b => `Ton record : ${b}.` },
   it: { name: 'Italiano', loc: 'it-IT', best: 'Record', shieldOn: 'Scudo attivo',
     intro: 'Vola più lontano che puoi nel canyon. Ogni metro vale un punto e vai sempre più veloce.',
-    steer: 'o le frecce per guidare; sul telefono trascina il dito.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
+    steer: 'o le frecce per guidare, oppure trascina tenendo premuto il mouse.', swipe: 'Trascina il dito per guidare. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
     start: 'Decolla', settings: 'Impostazioni', pause: 'Pausa', resume: 'Continua a volare', menu: 'Menu principale', again: 'Vola ancora',
     language: 'Lingua', music: 'Musica', sfx: 'Effetti', back: 'Fatto', mute: 'Disattiva audio', unmute: 'Attiva audio',
     crashed: 'Ti sei schiantato', record: 'Nuovo record!', close: 'Per un pelo!', shieldLost: 'Scudo perso', shieldGot: 'Scudo carico', sector: 'Settore',
@@ -1611,7 +1671,7 @@ const sound = {
 
 /* ---------- Ablauf und Eingabe ---------- */
 const fmt = n => n.toLocaleString(tr('loc'));
-let paused = false, panel = 'menu', settingsFrom = 'menu';
+let paused = false, panel = 'menu', settingsFrom = 'menu', atJets = false;       // atJets: im Shop ist eine Triebwerksfarbe ausgewählt
 const PANELS = ['menu', 'settings', 'pause', 'over', 'shop', 'ranks', 'hello'];
 const show = id => { panel = id; for (const p of PANELS) $(p).classList.toggle('on', p === id); canvas.classList.toggle('flying', !id); if (id) { if (locked()) document.exitPointerLock(); $(id).querySelector('.row button').focus({ preventScroll: true }); $(id).scrollTop = 0; } };
 /* Im Flug hält der Browser die Maus im Spiel fest, ein Klick kann also kein anderes Fenster treffen. In Menüs ist sie frei. */
@@ -1624,7 +1684,7 @@ const noInput = () => { input.l = input.r = input.u = input.d = 0; input.drag = 
 /* Aus dem Menü mit ganzer Abflug-Animation, nach einem Absturz direkt aus dem Tor heraus */
 function start() {
   sound.init(); sound.step = 0; paused = false; autoScale = 1; pace.n = pace.sum = 0; noInput(); dressShip();
-  if (G.state === 'menu') { G.state = 'launch'; G.lt = 0; G.orbit = Math.atan2(Math.sin(G.orbit), Math.cos(G.orbit)); sound.ignite(); }
+  if (G.state === 'menu') { G.state = 'launch'; G.lt = 0; const o = G.orbit; G.orbit = Math.atan2(Math.sin(o), Math.cos(o)); G.aimA += G.orbit - o; sound.ignite(); }
   else { reset('launch'); G.lt = LIFT; }
   $('best').textContent = fmt(best); $('hud').classList.add('off'); show(null); document.activeElement?.blur(); holdMouse();
   // Handy: Vollbild und Querformat festhalten, wo der Browser es erlaubt
@@ -1638,7 +1698,7 @@ function setPause(p) {
 function toMenu() { saveShop(); paused = false; noInput(); reset('menu'); sound.step = 0; $('hud').classList.add('off'); show('menu'); }
 function openSettings() { settingsFrom = panel; show('settings'); }
 function closeSettings() { show(settingsFrom); $(settingsFrom === 'menu' ? 'toSettings' : 'pauseSettings').focus(); }
-function openShop() { show('shop'); $('shopnote').textContent = ''; renderShop(); }
+function openShop() { atJets = false; show('shop'); $('shopnote').textContent = ''; renderShop(); }
 function closeShop() { dressShip(); show('menu'); $('toShop').focus(); }
 function showOver() {
   saveShop(); renderShop();
@@ -1750,7 +1810,7 @@ function renderShop() {
     b.append(el('span', 'name', name)); const tag = el('span', 'tag', state || fmt(price)); if (!state) tag.classList.add('price'); b.append(tag);
     if (state === tr('active')) b.setAttribute('aria-pressed', 'true');
     if (!state && price > shop.coins) b.classList.add('poor'); if (state === tr('max')) b.classList.add('full');
-    b.onclick = act; if (preview) { b.onpointerenter = b.onfocus = preview; b.onpointerleave = b.onblur = () => dressShip(); } parent.append(b);
+    b.onclick = () => { atJets = !!FLAMES[key]; act(); }; if (preview) { b.onpointerenter = e => { if (e.pointerType !== 'touch') preview(); }; b.onfocus = preview; b.onpointerleave = b.onblur = () => dressShip(); } parent.append(b);
   };
   const buy = (price, done) => { if (price > shop.coins) { sound.deny(); $('shopnote').textContent = tr('missing')(fmt(price - shop.coins)); return; } shop.coins -= price; done(); $('shopnote').textContent = ''; if (price) sound.orb(); dressShip(); saveShop(); renderShop(); };
   const section = title => { const s = el('div', 'goodsec'); s.append(el('h3', '', tr(title))); const g = el('div', 'items'); s.append(g); box.append(s); return g; };
@@ -1758,10 +1818,10 @@ function renderShop() {
     const g = section(title);
     for (const [k, it] of Object.entries(T)) { const owned = !it.price || shop.own.includes(k), on = shop[slot] === k;
       card(g, k, it.name, slot === 'form' ? `polygon(${it.icon})` : slot === 'skin' ? `linear-gradient(115deg, ${css(it.main)} 62%, ${css(it.trim)} 62%)` : `radial-gradient(circle, ${css(it.core)} 15%, ${css(it.glow)} 70%)`, it.price, on ? tr('active') : owned ? tr('choose') : '',
-        () => buy(owned ? 0 : it.price, () => { if (!owned) shop.own.push(k); shop[slot] = k; }), () => dressShip({ [slot]: k })); }
+        () => buy(owned ? 0 : it.price, () => { if (!owned) shop.own.push(k); shop[slot] = k; }), () => { atJets = slot === 'flame'; dressShip({ [slot]: k }); }); }
   }
   const g = section('upgrades');
-  for (const [k, prices] of Object.entries(UPGRADES)) { const l = shop.up[k], full = l >= prices.length; card(g, k, tr(k) + (prices.length > 1 ? ` ${l}/${prices.length}` : ''), '', prices[l], full ? tr('max') : '', () => { if (!full) buy(prices[l], () => shop.up[k]++); }); }
+  for (const [k, prices] of Object.entries(UPGRADES)) { const l = shop.up[k], full = l >= prices.length; card(g, k, tr(k) + (prices.length > 1 ? ` ${l}/${prices.length}` : ''), '', prices[l], full ? tr('max') : '', () => { if (!full) buy(prices[l], () => shop.up[k]++); }, () => { atJets = false; }); }
   if (focus) box.querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
 }
 
