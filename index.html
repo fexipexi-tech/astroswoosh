@@ -1091,7 +1091,7 @@ function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
     camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, aim: 0, aimV: 0, aimA: 0, boost: false, skip: false, hurry: 0,
-    roll: 0, rollV: 0, lean: 0, room: 9, spinT: 1, spinDir: 1, spinAt: -9, nose: 0, noseV: 0, lift: 0, slip: 0 };
+    roll: 0, rollV: 0, lean: 0, room: 9, clear: 3, climb: 0, spinT: 1, spinDir: 1, spinAt: -9, nose: 0, noseV: 0, lift: 0, slip: 0 };
   if (state !== 'play') Object.assign(G, { s: -PARK, v: 0, y: PARK_Y, thr: 0, gear: 1, orbit: .62 });                 // im Hangar
 }
 const score = () => Math.max(0, Math.floor(G.s)) + G.bonus;
@@ -1216,16 +1216,19 @@ const viewOpen = s => Math.max(openAt(s), openAt(s + 260));
 function bank(dt) {
   const m = latSpeed(), a = G.s + G.v * .22, curve = (slope(pathX, a + 8) - slope(pathX, a - 8)) / 16;
   // Geglättete Lenkung nur fürs Auge: kurzes Antippen neigt das Schiff sanft, Halten legt es voll in die Kurve
-  G.lean += ((G.state === 'launch' ? clamp(G.vu * .22, -.15, .15) : steer()[0]) - G.lean) * (1 - Math.exp(-7 * dt)); const ax = G.lean; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
+  G.lean += ((G.state === 'launch' ? clamp(G.vu * .22, -.15, .15) : steer()[0]) - G.lean) * (1 - Math.exp(-6 * dt)); const ax = G.lean; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
   // Flügel flacher halten, wenn Boden oder ein Felsbalken dicht über oder unter dem Schiff liegt
   let room = G.y + .9;
   for (const o of G.obs) if (o.box && o.s > G.s - 4 && o.s < G.s + 4 + G.v * .4 && Math.abs(o.u - G.u) < o.box[0] + 1) room = Math.min(room, Math.abs(o.y - G.y) - o.box[1]);
   G.room = room; if (G.spinT < 1) G.spinT = Math.min(1, G.spinT + dt / ROLL_TIME);
-  const lim = Math.asin(clamp(room / 2.35, .12, .985)); want = clamp(want, -lim, lim);
-  G.rollV += ((want - G.roll) * 64 - G.rollV * 15) * dt; G.roll += G.rollV * dt;
-  // Steigen und Sinken: Nase deutlich hoch oder runter, federt beim Abfangen kurz nach; dicht an Boden und Fels flacher
-  const climb = G.vy / (m * .8), nl = Math.asin(clamp(room / 2.3, .1, .9)), up = clamp(climb * .56 * (1 - .3 * Math.abs(ax)), -nl, nl);
-  G.noseV += ((up - G.nose) * 72 - G.noseV * 15.5) * dt; G.nose += G.noseV * dt;
+  // Platz über und unter dem Schiff weich nachführen: Taucht ein Balken auf oder ist er vorbei, springt die Haltung nicht
+  const free = Math.min(room, 3); G.clear += (free - G.clear) * (1 - Math.exp(-(free < G.clear ? 9 : 3) * dt));
+  const lim = Math.asin(clamp(G.clear / 2.35, .12, .985)); want = clamp(want, -lim, lim);
+  G.rollV += ((want - G.roll) * 46 - G.rollV * 13.6) * dt; G.roll += G.rollV * dt;
+  // Steigen und Sinken: Nase hebt und senkt sich fließend und schwingt nicht nach, auch wenn das Schiff an der Höhengrenze plötzlich stoppt; dicht an Boden und Fels flacher
+  G.climb += (G.vy / (m * .8) - G.climb) * (1 - Math.exp(-6 * dt));
+  const climb = G.climb, nl = Math.asin(clamp(G.clear / 2.3, .1, .9)), up = clamp(climb * .60 * (1 - .3 * Math.abs(ax)), -nl, nl);
+  G.noseV += ((up - G.nose) * 49 - G.noseV * 14) * dt; G.nose += G.noseV * dt;
   const k = 1 - Math.exp(-7 * dt); G.lift += (climb - G.lift) * (1 - Math.exp(-5 * dt)); G.slip += (G.vu - G.slip) * k;
 }
 
