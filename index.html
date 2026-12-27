@@ -1091,7 +1091,7 @@ function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
     camU: 0, camY: 6, coins: [], got: 0, streak: 0, thr: 1, gear: 0, lt: 0, orbit: 0, zoom: 9.6, zoomV: 0, aim: 0, aimV: 0, aimA: 0, boost: false, skip: false, hurry: 0,
-    roll: 0, rollV: 0, nose: 0, noseV: 0, lift: 0, slip: 0 };
+    roll: 0, rollV: 0, lean: 0, room: 9, spinT: 1, spinDir: 1, spinAt: -9, nose: 0, noseV: 0, lift: 0, slip: 0 };
   if (state !== 'play') Object.assign(G, { s: -PARK, v: 0, y: PARK_Y, thr: 0, gear: 1, orbit: .62 });                 // im Hangar
 }
 const score = () => Math.max(0, Math.floor(G.s)) + G.bonus;
@@ -1215,16 +1215,25 @@ const viewOpen = s => Math.max(openAt(s), openAt(s + 260));
    führt die Bewegung, dadurch kippt es weich an und schwingt weich aus. Rein optisch, die Steuerung bleibt gleich. */
 function bank(dt) {
   const m = latSpeed(), a = G.s + G.v * .22, curve = (slope(pathX, a + 8) - slope(pathX, a - 8)) / 16;
-  const ax = G.state === 'launch' ? clamp(G.vu * .22, -.15, .15) : steer()[0]; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
+  // Geglättete Lenkung nur fürs Auge: kurzes Antippen neigt das Schiff sanft, Halten legt es voll in die Kurve
+  G.lean += ((G.state === 'launch' ? clamp(G.vu * .22, -.15, .15) : steer()[0]) - G.lean) * (1 - Math.exp(-7 * dt)); const ax = G.lean; let want = -(.14 * Math.tanh(curve * (220 + G.v * 1.5)) * (1 - Math.abs(ax)) + ax * 1.3);
   // Flügel flacher halten, wenn Boden oder ein Felsbalken dicht über oder unter dem Schiff liegt
   let room = G.y + .9;
   for (const o of G.obs) if (o.box && o.s > G.s - 4 && o.s < G.s + 4 + G.v * .4 && Math.abs(o.u - G.u) < o.box[0] + 1) room = Math.min(room, Math.abs(o.y - G.y) - o.box[1]);
+  G.room = room; if (G.spinT < 1) G.spinT = Math.min(1, G.spinT + dt / ROLL_TIME);
   const lim = Math.asin(clamp(room / 2.35, .12, .985)); want = clamp(want, -lim, lim);
   G.rollV += ((want - G.roll) * 64 - G.rollV * 15) * dt; G.roll += G.rollV * dt;
   // Steigen und Sinken: Nase deutlich hoch oder runter, federt beim Abfangen kurz nach; dicht an Boden und Fels flacher
   const climb = G.vy / (m * .8), nl = Math.asin(clamp(room / 2.3, .1, .9)), up = clamp(climb * .56 * (1 - .3 * Math.abs(ax)), -nl, nl);
-  G.noseV += ((up - G.nose) * 95 - G.noseV * 13) * dt; G.nose += G.noseV * dt;
+  G.noseV += ((up - G.nose) * 72 - G.noseV * 15.5) * dt; G.nose += G.noseV * dt;
   const k = 1 - Math.exp(-7 * dt); G.lift += (climb - G.lift) * (1 - Math.exp(-5 * dt)); G.slip += (G.vu - G.slip) * k;
+}
+
+/* Seitwärtsrolle: einmal ganz um die Längsachse. Rein optisch, Bahn und Trefferbox bleiben gleich. Dicht an Boden oder Fels fällt sie aus. */
+const ROLL_TIME = .7, spinAngle = () => G.spinT < 1 ? G.spinDir * Math.PI * 2 * smooth(G.spinT) : 0;
+function barrelRoll(side) {
+  if (calm || paused || G.state !== 'play' || G.spinT < 1 || G.t - G.spinAt < ROLL_TIME + .25 || G.room < 2.5) return;
+  G.spinT = 0; G.spinDir = -side; G.spinAt = G.t; sound.roll(side);
 }
 
 function step(dt) {
@@ -1313,7 +1322,7 @@ function draw() {
   const cam = [pathX(cs) + G.camU, pathY(cs) + G.camY + 2.1, -cs];
   const tgt = [pathX(ts) + G.camU * .92, pathY(ts) + G.camY * .85 + 1, -ts];
   if (!calm) { cam[1] -= G.lift * .55; tgt[1] += G.lift * 1.5; }                                 // Blick geht beim Steigen und Sinken leicht mit
-  if (!calm) { const q = G.shake * 1.3 + sp * .03; cam[0] += rnd(-q, q); cam[1] += rnd(-q, q); }
+  if (!calm) { const q = G.shake * 1.3 + sp * .03, w = k => Math.sin(G.t * 61 + k) * .6 + Math.sin(G.t * 97 + k * 3) * .4; cam[0] += q * w(0); cam[1] += q * w(2); }      // hängt an der Spielzeit, steht in der Pause also still
   hangarView(cam, tgt, asp);
   const f = norm([tgt[0]-cam[0], tgt[1]-cam[1], tgt[2]-cam[2]]);
   let r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
@@ -1357,7 +1366,7 @@ function draw() {
   if (inside) { const p = at(0, 0, 0); add(hangar.rock, p, 0, 0, 0, one, 1); add(hangar.metal, p, 0, 0, 0, one, 5); }
   for (const c of G.coins) if (c.s < G.s + 330) add(M.coin, at(c.s, c.u, c.y), G.t * 3 + c.s * .12, 0, 0, [.72, .72, .72], 5, c.s < G.s + 120);
   for (const o of G.orbs) { const z = 1 + Math.sin(G.t * 5) * .1; add(M.orb, at(o.s, o.u, o.y), G.t * 2, G.t, 0, [z, z, z], 3, false); }
-  const alive = G.state !== 'dead', roll = G.roll, pitch = G.nose;
+  const alive = G.state !== 'dead', roll = G.roll + spinAngle(), pitch = G.nose;
   const yaw = -Math.atan(slope(pathX, G.s)) - G.slip * .006, shipP = pitch + Math.atan(slope(pathY, G.s)), shipM = model(at(G.s, G.u, G.y), yaw, shipP, roll, one);
   if (alive && !(G.inv > 0 && G.inv < 5 && Math.sin(G.t * 40) > .3)) { add(M.ship, at(G.s, G.u, G.y), yaw, shipP, roll, one, 3); if (G.gear > .02) add(hangar.gear, at(G.s, G.u, G.y - .02), yaw, shipP, roll, [1, G.gear, 1], 3); }
 
@@ -1425,10 +1434,10 @@ function draw() {
   if (alive) {
     const A = p => [0, 1, 2].map(i => shipM[i]*p[0] + shipM[4+i]*p[1] + shipM[8+i]*p[2] + shipM[12+i]);
     for (const [x, y, z, m] of form.jets) {
-      const a = A([x, y, z]), fl = rnd(.88, 1.12) * m * (1 + .4 * clamp(G.lift, -.6, 1)), b = A([x, y, z + (2.4 + sp * 3.4) * fl * (.15 + .85 * G.thr)]), pw = G.thr;
+      const a = A([x, y, z]), fl = (1 + .08 * Math.sin(G.t * 71 + x * 9) + .04 * Math.sin(G.t * 113 + x * 5)) * m * (1 + .4 * clamp(G.lift, -.6, 1)), b = A([x, y, z + (2.4 + sp * 3.4) * fl * (.15 + .85 * G.thr)]), pw = G.thr;
       if (pw > .02) { ribbon(a, b, .16, flame.glow, .6 * pw, 0, .9, .1); ribbon(a, A([x, y, z + (1.1 + sp * 1.4) * fl * (.15 + .85 * pw)]), .07, flame.core, .8 * pw, 0, 1.3, .1); point(a, flame.glow, 1.1 * fl, .5 * pw, .45); }
     }
-    if (Math.abs(G.vu) > 8 || Math.abs(G.vy) > 9) for (const m of [-1, 1]) { const [x, y, z] = form.tips; ribbon(A([x * m, y, z]), A([x * m, y, z + 4.8]), .025, [1, 1, 1], .35, 0); }
+    if (Math.abs(G.vu) > 8 || Math.abs(G.vy) > 9 || G.spinT < 1) for (const m of [-1, 1]) { const [x, y, z] = form.tips; ribbon(A([x * m, y, z]), A([x * m, y, z + 4.8]), .025, [1, 1, 1], .35, 0); }
     if (G.shield) point(at(G.s, G.u, G.y + .1), [.15, .6, 1], 7.5, .34 + Math.sin(G.t * 6) * .06);
     // weicher Kontaktschatten als Höhenhilfe, auch wenn der Canyonboden schon im Schatten liegt
     const h = clamp(1 - G.y / 22, .2, 1) * .55, g = groundAt(G.s, G.u) + .22, C = at(G.s, G.u, g);
@@ -1477,35 +1486,35 @@ function adapt(ms) {
 const LANGS = {
   de: { name: 'Deutsch', loc: 'de-DE', best: 'Rekord', shieldOn: 'Schild aktiv',
     intro: 'Flieg so weit du kannst durch den Canyon. Jeder Meter zählt einen Punkt, und du wirst immer schneller.',
-    steer: 'oder Pfeiltasten zum Steuern, oder mit gedrückter Maustaste ziehen.', swipe: 'Zieh mit dem Finger, um zu steuern. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
+    steer: 'oder Pfeiltasten zum Steuern, oder mit gedrückter Maustaste ziehen. Zweimal schnell A oder D macht eine Rolle.', swipe: 'Zieh mit dem Finger, um zu steuern. Ein schneller Wisch zur Seite macht eine Rolle. Knapp vorbeifliegen gibt 50 Bonuspunkte.', kPause: 'Pause,', kMute: 'Ton an/aus. Knapp vorbeifliegen gibt 50 Bonuspunkte.',
     start: 'Losfliegen', settings: 'Einstellungen', pause: 'Pause', resume: 'Weiterfliegen', menu: 'Hauptmenü', again: 'Nochmal fliegen',
     language: 'Sprache', music: 'Musik', sfx: 'Effekte', back: 'Fertig', mute: 'Ton ausschalten', unmute: 'Ton einschalten',
     crashed: 'Abgestürzt', record: 'Neuer Rekord!', close: 'Knapp!', shieldLost: 'Schild verloren', shieldGot: 'Schild geladen', sector: 'Sektor',
     detail: (m, t, n) => `${m} Meter in ${t} Sekunden, ${n}-mal knapp vorbei.`, yourBest: b => `Dein Rekord: ${b}.` },
   en: { name: 'English', loc: 'en-GB', best: 'Best', shieldOn: 'Shield active',
     intro: 'Fly as far as you can through the canyon. Every metre scores a point, and you keep getting faster.',
-    steer: 'or arrow keys to steer, or hold the mouse button and drag.', swipe: 'Drag with your finger to steer. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
+    steer: 'or arrow keys to steer, or hold the mouse button and drag. Double-tap A or D to roll.', swipe: 'Drag with your finger to steer. A quick sideways swipe does a roll. Near misses earn 50 bonus points.', kPause: 'pause,', kMute: 'sound on/off. Near misses earn 50 bonus points.',
     start: 'Take off', settings: 'Settings', pause: 'Paused', resume: 'Keep flying', menu: 'Main menu', again: 'Fly again',
     language: 'Language', music: 'Music', sfx: 'Effects', back: 'Done', mute: 'Turn sound off', unmute: 'Turn sound on',
     crashed: 'You crashed', record: 'New record!', close: 'Close one!', shieldLost: 'Shield lost', shieldGot: 'Shield charged', sector: 'Sector',
     detail: (m, t, n) => `${m} metres in ${t} seconds, near misses: ${n}.`, yourBest: b => `Your best: ${b}.` },
   es: { name: 'Español', loc: 'es-ES', best: 'Récord', shieldOn: 'Escudo activo',
     intro: 'Vuela lo más lejos que puedas por el cañón. Cada metro vale un punto y vas cada vez más rápido.',
-    steer: 'o las flechas para dirigir, o arrastra con el botón del ratón pulsado.', swipe: 'Arrastra el dedo para dirigir. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
+    steer: 'o las flechas para dirigir, o arrastra con el botón del ratón pulsado. Pulsa A o D dos veces rápido para girar.', swipe: 'Arrastra el dedo para dirigir. Desliza rápido hacia un lado para girar. Pasar rozando da 50 puntos extra.', kPause: 'pausa,', kMute: 'sonido sí/no. Pasar rozando da 50 puntos extra.',
     start: 'Despegar', settings: 'Ajustes', pause: 'Pausa', resume: 'Seguir volando', menu: 'Menú principal', again: 'Volar otra vez',
     language: 'Idioma', music: 'Música', sfx: 'Efectos', back: 'Listo', mute: 'Desactivar sonido', unmute: 'Activar sonido',
     crashed: 'Te has estrellado', record: '¡Nuevo récord!', close: '¡Por poco!', shieldLost: 'Escudo perdido', shieldGot: 'Escudo cargado', sector: 'Sector',
     detail: (m, t, n) => `${m} metros en ${t} segundos, pasadas rozando: ${n}.`, yourBest: b => `Tu récord: ${b}.` },
   fr: { name: 'Français', loc: 'fr-FR', best: 'Record', shieldOn: 'Bouclier actif',
     intro: 'Vole le plus loin possible dans le canyon. Chaque mètre rapporte un point et tu vas de plus en plus vite.',
-    steer: 'ou les flèches pour piloter, ou glisse en maintenant le bouton de la souris.', swipe: 'Fais glisser ton doigt pour piloter. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
+    steer: 'ou les flèches pour piloter, ou glisse en maintenant le bouton de la souris. Deux appuis rapides sur A ou D : tonneau.', swipe: 'Fais glisser ton doigt pour piloter. Un geste rapide sur le côté : tonneau. Frôler un obstacle rapporte 50 points.', kPause: 'pause,', kMute: 'son activé/coupé. Frôler un obstacle rapporte 50 points.',
     start: 'Décoller', settings: 'Réglages', pause: 'Pause', resume: 'Continuer', menu: 'Menu principal', again: 'Rejouer',
     language: 'Langue', music: 'Musique', sfx: 'Effets', back: 'Terminé', mute: 'Couper le son', unmute: 'Activer le son',
     crashed: 'Tu t’es écrasé', record: 'Nouveau record !', close: 'De justesse !', shieldLost: 'Bouclier perdu', shieldGot: 'Bouclier chargé', sector: 'Secteur',
     detail: (m, t, n) => `${m} mètres en ${t} secondes, frôlements : ${n}.`, yourBest: b => `Ton record : ${b}.` },
   it: { name: 'Italiano', loc: 'it-IT', best: 'Record', shieldOn: 'Scudo attivo',
     intro: 'Vola più lontano che puoi nel canyon. Ogni metro vale un punto e vai sempre più veloce.',
-    steer: 'o le frecce per guidare, oppure trascina tenendo premuto il mouse.', swipe: 'Trascina il dito per guidare. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
+    steer: 'o le frecce per guidare, oppure trascina tenendo premuto il mouse. Premi A o D due volte per un avvitamento.', swipe: 'Trascina il dito per guidare. Scorri veloce di lato per un avvitamento. Sfiorare un ostacolo vale 50 punti extra.', kPause: 'pausa,', kMute: 'audio sì/no. Sfiorare un ostacolo vale 50 punti extra.',
     start: 'Decolla', settings: 'Impostazioni', pause: 'Pausa', resume: 'Continua a volare', menu: 'Menu principale', again: 'Vola ancora',
     language: 'Lingua', music: 'Musica', sfx: 'Effetti', back: 'Fatto', mute: 'Disattiva audio', unmute: 'Attiva audio',
     crashed: 'Ti sei schiantato', record: 'Nuovo record!', close: 'Per un pelo!', shieldLost: 'Scudo perso', shieldGot: 'Scudo carico', sector: 'Settore',
@@ -1656,6 +1665,7 @@ const sound = {
     this.fx((t, d) => { if (t - this.lastWhoosh < .09) return; this.lastWhoosh = t;
       this.hiss({ f: 1500, f2: 260, q: .9, t, dur: .4, vol: 1.8 * (1 - gap / 7) + .15, att: .05, to: d, pan }); });
   },
+  roll(side) { this.fx((t, d) => this.hiss({ f: 380, f2: 1500, q: .8, t, dur: .6, vol: .5, att: .22, to: d, pan: side * .3 })); },
   near() { this.fx((t, d, w) => [76, 81].forEach((n, i) => this.tone({ type: 'triangle', f: hz(n), t: t + i * .07, dur: .3, vol: .36, to: w }))); },
   coin(k) { this.fx((t, d, w) => { const n = 81 + [0, 3, 5, 7, 10, 12, 15, 17][Math.min(k, 7)]; this.tone({ type: 'triangle', f: hz(n), t, dur: .09, vol: .22, to: d }); this.tone({ type: 'triangle', f: hz(n + 5), t: t + .06, dur: .28, vol: .24, to: w }); }); },
   deny() { this.fx((t, d) => { this.tone({ type: 'square', f: 170, f2: 120, t, dur: .16, vol: .12, to: d, cut: 900 }); }); },
@@ -1871,8 +1881,11 @@ document.addEventListener('click', e => {
 for (const n of ['pointerup', 'keydown']) addEventListener(n, () => sound.init(), { capture: true });
 
 const KEYS = { ArrowLeft:'l', KeyA:'l', ArrowRight:'r', KeyD:'r', ArrowUp:'u', KeyW:'u', ArrowDown:'d', KeyS:'d' };
+const tap = { key: '', at: 0 };                                     // zweimal schnell links oder rechts: Rolle
 addEventListener('keydown', e => {
-  if (KEYS[e.code]) { if (!panel) { input[KEYS[e.code]] = 1; e.preventDefault(); } return; }
+  if (KEYS[e.code]) { if (!panel) { const k = KEYS[e.code], now = performance.now();
+    if (!e.repeat) { if ((k === 'l' || k === 'r') && tap.key === k && now - tap.at < 300) { barrelRoll(k === 'r' ? 1 : -1); tap.key = ''; } else { tap.key = k; tap.at = now; } }
+    input[KEYS[e.code]] = 1; e.preventDefault(); } return; }
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyM') toggleMute();
   else if (G.state === 'launch' && (e.code === 'Space' || e.code === 'Enter')) { skipLift(); e.preventDefault(); }
@@ -1896,6 +1909,10 @@ document.addEventListener('pointerlockchange', () => { if (!locked() && !panel) 
 canvas.addEventListener('pointermove', e => {
   const d = input.drag; if (!d || d.id !== e.pointerId) return;
   const k = 34 / Math.min(view2d.w, 620);
+  if (e.pointerType === 'touch') {                                     // schneller Wisch zur Seite: Rolle
+    const x = fingerX(e), now = performance.now(); if (!d.ft || now - d.ft > 150) { d.ft = now; d.fx = x; }
+    if (Math.abs(x - d.fx) > Math.min(view2d.w, 620) * .24) { barrelRoll(Math.sign(x - d.fx)); d.ft = 0; }
+  }
   d.tu = clamp(d.tu + (locked() ? e.movementX : fingerX(e) - d.x) * k, -limU(G.s), limU(G.s)); d.ty = clamp(d.ty - (locked() ? e.movementY : fingerY(e) - d.y) * k, LIM_LO, LIM_HI); d.x = fingerX(e); d.y = fingerY(e);
 });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => input.drag = null);
