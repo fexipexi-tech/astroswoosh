@@ -22,7 +22,7 @@
     padding:max(18px,var(--it)) calc(24px + var(--ir)) max(18px,var(--ib)) calc(24px + var(--il)); transition:opacity .3s; }
   .hud.off { opacity:0; }
   /* Handy: links der Steuerkreis, er liegt dort, wo der Daumen aufsetzt. Rechts dreht Wischen den Jet, ganz ohne Anzeige */
-  .thumb { display:none; position:absolute; width:124px; height:124px; margin:-62px 0 0 -62px; border-radius:50%; border:2px solid rgba(255,227,189,.5); background:rgba(28,13,20,.28); opacity:.75; }
+  .thumb { display:none; position:absolute; width:152px; height:152px; margin:-76px 0 0 -76px; border-radius:50%; border:2px solid rgba(255,227,189,.5); background:rgba(28,13,20,.28); opacity:.75; }
   .thumb.on { opacity:1; border-color:var(--sand); }
   @media (pointer:coarse) { canvas.flying ~ .hud .thumb { display:grid; place-items:center; } }
   #stick { left:calc(106px + var(--il)); top:calc(var(--vh)*100 - 92px - var(--ib)); }
@@ -1592,6 +1592,7 @@ for (const [l, [sending, listed, kept, unsent]] of Object.entries({
   fr: ['Envoi de ton record …', 'Ton record est dans le classement mondial.', 'Ton record compte toujours dans le classement mondial.', 'Record pas encore envoyé : pas de connexion. Nouvel essai dans un instant.'],
   it: ['Invio del tuo record …', 'Il tuo record è nella classifica mondiale.', 'Nella classifica mondiale vale ancora il tuo record.', 'Record non ancora inviato: nessuna connessione. Nuovo tentativo tra poco.'],
 })) Object.assign(LANGS[l], { sending, listed, kept, unsent });
+for (const [l, t] of Object.entries({ de: 'Diesen Namen gibt es schon. Nimm bitte einen anderen.', en: 'This name is already taken. Please pick another one.', es: 'Ese nombre ya existe. Elige otro, por favor.', fr: 'Ce nom est déjà pris. Choisis-en un autre.', it: 'Questo nome esiste già. Scegline un altro.' })) LANGS[l].nameTaken = t;
 for (const [l, [hello, go]] of Object.entries({ de: ['Wie heißt du?', 'Weiter'], en: ['What’s your name?', 'Continue'], es: ['¿Cómo te llamas?', 'Continuar'], fr: ['Comment t’appelles-tu ?', 'Continuer'], it: ['Come ti chiami?', 'Continua'] })) Object.assign(LANGS[l], { hello, go });
 for (const [l, [levels, easy, normal, hard, levelNote]] of Object.entries({
   de: ['Schwierigkeit', 'Leicht', 'Normal', 'Schwer', { easy: 'Langsamer, mehr Platz, Schild zum Start. 0,5 Punkte pro Meter.', normal: '1 Punkt pro Meter.', hard: 'Schneller und enger. 1,5 Punkte pro Meter.' }],
@@ -1855,6 +1856,11 @@ const online = {
     const r = await this.store('runQuery', { structuredQuery: { from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: 50 } });
     return r.filter(x => x.document).map(({ document: d }) => ({ uid: d.name.split('/').pop(), name: d.fields.name.stringValue, score: +d.fields.score.integerValue, level: Object.hasOwn(LEVELS, d.fields.level?.stringValue) ? d.fields.level.stringValue : 'normal' }));
   },
+  // Steht genau dieser Name schon bei jemand anderem in der Liste?
+  async taken(name) {
+    const r = await this.store('runQuery', { structuredQuery: { from: [{ collectionId: 'scores' }], where: { fieldFilter: { field: { fieldPath: 'name' }, op: 'EQUAL', value: { stringValue: name } } }, limit: 2 } });
+    return r.some(x => x.document && x.document.name.split('/').pop() !== me.uid);
+  },
   // Platz = Anzahl der besseren Einträge + 1
   async rank(s) {
     const r = await this.store('runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'scores' }], where: { fieldFilter: { field: { fieldPath: 'score' }, op: 'GREATER_THAN', value: { integerValue: String(s) } } } }, aggregations: [{ alias: 'n', count: {} }] } });
@@ -1888,22 +1894,31 @@ async function fillRanks(auto) {                                       // auto: 
   } catch { if (run === ranksRun && !auto) { say('offline'); if (me.name) row('–', me.name, bestLevel, fmt(best), true); } return false; }
   return sent;
 }
-function takeName(text) {
+/* Übernimmt den Namen, wenn ihn noch niemand anderes in der Rangliste hat. Rückgabe: '' oder der Grund für die Ablehnung.
+   Ohne Netz lässt sich das nicht prüfen, dann gilt der Name trotzdem, damit man spielen kann. */
+async function takeName(text) {
   const name = text.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16).trim();
-  if (name.length < 2) { sound.deny(); return false; }
-  if (name !== me.name) me.sent = 0; me.name = name; saveMe(); return true;
+  if (name.length < 2) { sound.deny(); return 'badName'; }
+  if (name !== me.name) try {
+    if (await Promise.race([online.taken(name), new Promise((_, no) => setTimeout(no, 5000))])) { sound.deny(); return 'nameTaken'; }
+  } catch {}
+  if (name !== me.name) me.sent = 0; me.name = name; saveMe(); return '';
 }
 /* Ohne Namen geht es nicht los: Diese Abfrage kommt beim ersten Öffnen und nach dem Löschen des Eintrags */
 function askName(note) { show('hello'); $('firstName').value = ''; $('firstName').readOnly = touch.matches; $('hellonote').textContent = tr(note); if (!touch.matches) $('firstName').focus({ preventScroll: true }); }
-function helloDone() {
+let naming = false;                                                  // Prüfung läuft, weitere Klicks warten
+async function helloDone() {
+  if (naming) return;
   if (touch.matches && !$('firstName').value) { askPrompt($('firstName'), helloDone); return; }
-  if (!takeName($('firstName').value)) { $('hellonote').textContent = tr('badName'); return; }
+  naming = true; $('hellonote').textContent = tr('loading'); const no = await takeName($('firstName').value); naming = false;
+  if (no) { $('hellonote').textContent = tr(no); return; }
   toMenu(); sendBest().catch(() => {});
 }
 // Am Handy würde die Tastatur das quer liegende Spiel verdecken, dort fragt ein eigenes Fenster nach dem Namen
 function askPrompt(field, done) { const n = prompt(tr('nick'), field.value); if (n !== null && n.trim()) { field.value = n; done(); } }
 async function join() {
-  if (!takeName($('nick').value)) { rankNote('badName'); return; }
+  if (naming) return; naming = true; rankNote('loading'); const no = await takeName($('nick').value); naming = false;
+  if (no) { rankNote(no); return; }
   $('nick').value = me.name; $('leave').hidden = false;
   const ok = await loadRanks(); rankNote(!ok ? 'offline' : best < 1 ? 'saved' : 'privacy');
 }
@@ -2008,7 +2023,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (KEYS[e.code]) input[KEYS[e.code]] = 0; });
 /* Handy: linke Bildhälfte steuert, rechte dreht den Jet. Der Kreis kommt zum Daumen und wandert mit, wenn der Finger darüber hinausgeht. */
-const STICK = 46;
+const STICK = 64;                                                    // Weg des Daumens bis zum vollen Ausschlag
 const flying = () => !panel && !paused && (G.state === 'play' || G.state === 'launch');
 /* Jedes Berührungsereignis nennt alle Finger auf dem Schirm. Die Kreise richten sich immer nach dieser Liste,
    deshalb kann weder ein Abbruch durch den Browser noch ein verlorenes Loslassen die Steuerung stören. */
@@ -2024,11 +2039,12 @@ function fingers(e) {
       if (x < view2d.w / 2) { if (!input.stick) input.stick = { id, x, y, ax: 0, ay: 0, dx: 0, dy: 0 }; } else if (!input.pad) input.pad = { id, x };
     }
     const s = input.stick, p = input.pad;
-    if (p?.id === id) { turnBy((x - p.x) * .022); p.x = x; }
+    if (p?.id === id) { turnBy((x - p.x) * .014); p.x = x; }
     if (s?.id !== id) continue;
     let dx = (x - s.x) / STICK, dy = (s.y - y) / STICK; const l = Math.hypot(dx, dy);
     if (l > 1) { dx /= l; dy /= l; s.x = x - dx * STICK; s.y = y + dy * STICK; }
-    const curve = v => Math.sign(v) * Math.abs(v) ** 1.25; s.dx = dx; s.dy = dy; s.ax = curve(dx); s.ay = curve(dy);
+    const curve = v => Math.sign(v) * Math.abs(v) ** 1.6;              // kleine Bewegungen lenken fein, voller Ausschlag bleibt voll
+    s.dx = dx; s.dy = dy; s.ax = curve(dx); s.ay = curve(dy);
   }
 }
 for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(n, fingers, { passive: false });
