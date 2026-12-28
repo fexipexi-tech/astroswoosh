@@ -240,14 +240,20 @@ function model(p, ry, rx, rz, s) {
 /* ---------- Landschaften ----------
    Die Strecke wiederholt alle 9200 m dieselbe Reise: Canyon mit Fluss, ausgetrockneter Canyon, offene Wüste,
    neuer Canyon, offenes Meer. Jeder Abschnitt hat Anfang, Ende und Länge des Übergangs. */
-const TRIP = 9200, DRY = [1400, 4900, 200], DESERT = [2700, 4600, 300], SEA = [6100, 8200, 300];
+const TRIP = 9200;
+/* Planeten: jeder hat seine eigene Reihenfolge der Landschaften. ICE schaltet Formen und Farben auf Eis um. */
+const PLANETS = {
+  rust:  { name: 'Rubra',  price: 0,     look: 'radial-gradient(circle at 32% 30%, #ffc48a, #c65a2b 50%, #4a1710)', dry: [1400, 4900, 200], desert: [2700, 4600, 300], sea: [6100, 8200, 300], names: 'biomes', songs: [0, 0, 1, 2] },
+  frost: { name: 'Glacia', price: 10000, look: 'radial-gradient(circle at 32% 30%, #ffffff, #7fd4ea 45%, #17456e)', dry: [4700, 8300, 200], desert: [5900, 8000, 300], sea: [1500, 3700, 300], names: 'biomesIce', songs: [2, 2, 1, 0] },
+};
+let planet = PLANETS.rust, ICE = 0, DRY = planet.dry, DESERT = planet.desert, SEA = planet.sea;
 const span = (s, [a, b, w]) => { if (s < 0) return 0; s %= TRIP; return smooth((s - a) / w) * (1 - smooth((s - b) / w)); };
 const dryAt = s => span(s, DRY), desertAt = s => span(s, DESERT), seaAt = s => span(s, SEA), openAt = s => Math.max(desertAt(s), seaAt(s));
 // Breite der Strecke: 0 = Canyon, 1 = volle Breite. Öffnet sich erst, wenn die Wände weg sind, und schließt sich rechtzeitig davor
 const wideAt = s => Math.max(span(s, [DESERT[0] + 260, DESERT[1] - 400, 300]), span(s, [SEA[0] + 260, SEA[1] - 400, 300]));
 // vor und in offenem Gelände läuft die Strecke auf Meereshöhe
 const flatAt = s => Math.max(span(s, [DESERT[0] - 420, DESERT[1] + 320, 400]), span(s, [SEA[0] - 420, SEA[1] + 320, 400]));
-const biomeAt = s => { s = Math.max(0, s) % TRIP; return s < DRY[0] ? 0 : s < DESERT[0] ? 1 : s < DESERT[1] + 200 ? 2 : s < SEA[0] ? 0 : s < SEA[1] + 200 ? 3 : 0; };
+const biomeAt = s => { s = Math.max(0, s) % TRIP; const within = (a, b) => s >= a && s < b; return within(DESERT[0], DESERT[1] + 200) ? 2 : within(SEA[0], SEA[1] + 200) ? 3 : within(DRY[0], DESERT[0]) ? 1 : 0; };
 
 /* ---------- Verlauf des Canyons: Mittellinie als Funktion der Strecke ---------- */
 const pathX = s => smooth(s / 900) * (Math.sin(s * .0060) * 58 + Math.sin(s * .0137 + 1) * 17);
@@ -279,7 +285,7 @@ const FULL = `out vec2 vUV; void main(){ vec2 p = vec2(gl_VertexID==1?3.:-1., gl
 /* Himmel als Rundum-Karte: Einfachstreuung nach Rayleigh und Mie, durch die Atmosphäre gerechnet (Einheit km).
    Die Karte dient auch als Umgebungslicht, Spiegelung und Dunstfarbe. */
 const skyLut = program(FULL, `
-in vec2 vUV; out vec4 o; uniform vec3 uSun, uBR, uBM, uBX, uGround; uniform float uE;
+in vec2 vUV; out vec4 o; uniform vec3 uSun, uBR, uBM, uBX, uGround, uE;
 const float R = 6371., A = 6451., HR = 8., HM = 1.4, G = .66;
 float exitT(vec3 p, vec3 d, float r){ float b = dot(p,d), c = dot(p,p)-r*r; return -b + sqrt(max(b*b-c, 0.)); }
 void main(){
@@ -356,7 +362,7 @@ void main(){ mat3 M = mat3(aX, aY, aZ); vR = M*aP + aT; vC = aC; vN = M*(aN/(aS*
   if (uKind == 0 || uKind == 4) { vO = vR + uCamT; vL = aN; } else { vO = aP*aS; vL = aN/aS; }
   gl_Position = uVP*vec4(vR,1.); }`, `
 in vec3 vR, vN, vO, vL; in vec4 vC; flat in mat3 vRt; out vec4 o;
-uniform vec3 uTint, uFog, uSide; uniform float uCamY, uTime, uFar, uCamS, uGlow, uOpen, uSea; uniform int uKind, uNL; uniform vec3 uLP[6], uLC[6];
+uniform vec3 uTint, uFog, uSide; uniform float uCamY, uTime, uFar, uCamS, uGlow, uOpen, uSea, uIce; uniform int uKind, uNL; uniform vec3 uLP[6], uLC[6];
 uniform sampler2DArray uA, uB; ${COMMON} ${SHADOW}
 float shadow(vec3 p){ vec3 c = (uLVP*vec4(p,1.)).xyz*.5+.5; float s = 0., t = 1./float(textureSize(uShadow,0).x);
   for (int i = 0; i < 5; i++) { vec2 q = i==0?vec2(0.):vec2(i<3?-1.:1., (i&1)==1?-1.:1.)*1.1; s += texture(uShadow, vec3(c.xy+q*t, c.z)); }
@@ -368,7 +374,7 @@ void tri(vec3 p, vec3 w, float L, out vec4 a, out vec4 b, out vec3 d){
   d = w.x*vec3(0.,bx.y,bx.x) + w.y*vec3(by.x,0.,by.y) + w.z*vec3(bz.x,bz.y,0.); }
 /* Spiegelung sieht Canyonwände statt Himmel, wenn der Strahl sie trifft */
 vec3 reflectEnv(vec3 r, float rough, float y){
-  float top = y + r.y*19./max(abs(dot(r,uSide)), .02); vec3 wall = vec3(.42,.21,.13)*uTint*(env(vec3(0.,1.,0.),5.)*.8 + uSunC*.07);
+  float top = y + r.y*19./max(abs(dot(r,uSide)), .02); vec3 wall = mix(vec3(.42,.21,.13), vec3(.30,.46,.56), uIce)*uTint*(env(vec3(0.,1.,0.),5.)*.8 + uSunC*.07);
   return mix(wall, env(r, rough*6.), max(smoothstep(18., 44., top), uOpen)); }
 void main(){
   float dist = length(vR), y = uKind == 0 ? vC.b : vR.y + uCamY; vec3 v = -vR/dist, g = normalize(cross(dFdx(vR), dFdy(vR)));
@@ -385,11 +391,20 @@ void main(){
     al = a.rgb*st*(.65+.7*mac.a)*1.12; ro = b.z; ao = b.w;
     float s = uKind == 0 ? smoothstep(.70, .90, n.y + (a.a-.5)*.35) : smoothstep(.75,1.,n.y)*.5;
     if (uKind == 0) s = max(s, vC.g*smoothstep(.45, .80, n.y+(a.a-.5)*.3));
-    if (uKind == 2) { al *= vec3(.80,.70,.68); s = max(s*.6, smoothstep(1.6, -.6, y+(a.a-.5)*2.5)*.85*(1.-uSea)); ao *= mix(.6, 1., smoothstep(-1.2, 2.5, y)); al *= mix(1., .38, uSea*smoothstep(1.1, -.2, y+(a.a-.5)*1.6)); }   // Wüstenlack, Sand am Fuß
-    al = mix(al, a2.rgb*.92, s); ro = mix(ro, b2.z, s); ao = mix(ao, 1., s); d = mix(d*1.25, d2*.7, s);
+    vec3 soft = a2.rgb*.92; bool ice = uIce > .5;
+    if (ice) {                                                   // Gletschereis: blau in der Tiefe, helle Bänder, Schnee auf allem, was nach oben zeigt
+      float band = .5+.5*sin(y*.55+sin(y*.17)*2.6+mac.a*3.);
+      al = mix(vec3(.07,.25,.36), vec3(.50,.72,.82), smoothstep(.22, .72, a.a*.75+band*.25))*(.70+.6*mac.a);
+      al = mix(al, vec3(.74,.85,.90), smoothstep(.80,.98,band)*.55); ro = mix(.16, .46, a.a); ao = mix(1., ao, .6); d *= .55;
+      soft = vec3(.80,.87,.95)*(.72+.45*a2.a); s = uKind == 0 ? max(s, smoothstep(.42, .72, n.y+(a.a-.5)*.5)) : smoothstep(.50, .80, n.y+(a.a-.5)*.3);
+      if (uKind == 2) { n = normalize(mix(n, g, .75)); s = max(s, smoothstep(1.2, -.4, y+(a.a-.5)*2.)*.9*(1.-uSea)); ao *= mix(.7, 1., smoothstep(-1.2, 2.5, y)); }
+    } else if (uKind == 2) { al *= vec3(.80,.70,.68); s = max(s*.6, smoothstep(1.6, -.6, y+(a.a-.5)*2.5)*.85*(1.-uSea)); ao *= mix(.6, 1., smoothstep(-1.2, 2.5, y)); al *= mix(1., .38, uSea*smoothstep(1.1, -.2, y+(a.a-.5)*1.6)); }   // Wüstenlack, Sand am Fuß
+    al = mix(al, soft, s); ro = mix(ro, b2.z, s); ao = mix(ao, 1., s); d = mix(d*1.25, d2*.7, s);
     float bed = uKind == 0 ? smoothstep(mix(-.35, .25, vC.r), mix(-1.0, -.5, vC.r), y) : 0., wet = bed*(1.-vC.r); al *= mix(1., .45, wet); ro = mix(ro, .25, wet);
     float mud = bed*vC.r*(1.-smoothstep(.45, 1., vC.g));                              // trockenes Flussbett: rissige, helle Lehmschollen
-    if (mud > .01) { vec4 a3, b3; vec3 d3; tri(vO/16., w, 2., a3, b3, d3); al = mix(al, vec3(.44,.31,.21)*mix(.10, 1., smoothstep(.20, .40, a3.a))*(.7+.6*mac.a), mud); d = mix(d, d3*1.8, mud); ao *= mix(1., b3.w, mud); }
+    if (mud > .01) { vec4 a3, b3; vec3 d3; tri(vO/16., w, 2., a3, b3, d3);
+      if (ice) { float ck = smoothstep(.36, .20, a3.a), drift = smoothstep(.50, .66, mac.a+(a2.a-.5)*.4); al = mix(al, mix(mix(vec3(.030,.15,.21)*(.6+.9*a3.a), vec3(.62,.80,.88), ck), soft, drift*.85), mud); ro = mix(ro, mix(.10+.5*ck, .85, drift), mud); d *= mix(1., .25, mud); }      // zugefrorener Fluss: dunkles, spiegelndes Eis mit weißen Rissen und Schneewehen
+      else { al = mix(al, vec3(.44,.31,.21)*mix(.10, 1., smoothstep(.20, .40, a3.a))*(.7+.6*mac.a), mud); d = mix(d, d3*1.8, mud); ao *= mix(1., b3.w, mud); } }
     al *= uTint; ao *= vC.a; n = normalize(n + Rt*d*exp(-dist*.004));
   } else if (uKind == 3 || uKind == 5) {                         // Raumschiff, Mine, Kugel (3), Hangar und Münzen (5). vC.a: >1 leuchtet, <0 Glas
     mask = uKind == 3 ? 1. : 0.;
@@ -408,6 +423,11 @@ void main(){
       vec2 w2 = vec2(cos(k.x*4.+k.y*3.+t*1.1)*.034+cos(k.x*7.-k.y*5.+t*1.7)*.030, cos(k.y*4.+k.x*3.+t*1.3)*.030+cos(k.y*6.-k.x*5.+t*2.1)*.026) + f*.22*exp(-dist*.004);
       n = normalize(mix(n, vec3(w2.x*e, 1., w2.y*e), sea)); al = mix(al, vec3(.010,.050,.072), sea); ro = mix(ro, mix(.30, .13, exp(-dist*.004)), sea);
       float cap = smoothstep(.52, .80, length(f)+w2.y*2.5)*exp(-dist*.006); al = mix(al, vec3(.62,.70,.72), cap*sea*.55); ro = mix(ro, .7, cap*sea); }
+    if (uIce > .5) {                                             // Treibeis: Schollen, dicht am Ufer und lose im offenen Meer
+      al = mix(al, vec3(.012,.085,.11), .7);
+      float pack = texture(uA, vec3(q/192., 0.)).a, pl = texture(uA, vec3(q/48.+f*.004, 2.)).a, big = texture(uA, vec3(q.yx/96.+.37, 2.)).a;
+      float fl = max(smoothstep(.34, .40, pl)*smoothstep(.0, .08, pack+(pl-.5)*.7-mix(.52, .56, sea)), smoothstep(.36, .41, big)*smoothstep(.60, .66, pack)*sea);
+      al = mix(al, vec3(.78,.87,.94)*(.75+.4*pl), fl); ro = mix(ro, .75, fl); n = normalize(mix(n, vec3(0.,1.,0.), fl*.85)); }
   }
   ro = clamp(ro + .15*min(length(fwidth(n)), 1.), .05, 1.);
   float nl = max(dot(n,uSun),0.), nv = max(dot(n,v),.02); vec3 h = normalize(v+uSun); float nh = max(dot(n,h),0.), vh = max(dot(v,h),0.);
@@ -417,7 +437,7 @@ void main(){
   float sh = nl > 0. ? shadow(vR + g*(.12+dist*.0015)) : 0.;
   vec3 c = ((1.-F)*(1.-me)*al/3.14159 + min(D*V, uKind == 3 ? 4. : 1.1)*F)*uSunC*nl*sh;
   float open = mix(.8, 1., max(smoothstep(0., 34., y), uOpen));             // Himmel ist am Canyonboden teils verdeckt
-  vec3 irr = env(normalize(n+vec3(0.,.35,0.)), 5.)*open + vec3(.30,.15,.09)*uTint*uSunC*.035*(1.2-n.y*.6);
+  vec3 irr = env(normalize(n+vec3(0.,.35,0.)), 5.)*open + mix(vec3(.30,.15,.09), vec3(.16,.26,.34), uIce)*uTint*uSunC*.035*(1.2-n.y*.6);
   vec3 Fa = f0 + (max(vec3(1.-ro), f0)-f0)*pow(1.-nv, 5.);
   c += ((1.-Fa)*(1.-me)*al*irr + reflectEnv(reflect(-v,n), ro, y)*Fa*mix(1.,.55,ro))*ao;
   float cs = uCamS - vR.z;                                       // im Berg kommt kaum Himmelslicht an, dafür leuchten Lampen
@@ -426,6 +446,7 @@ void main(){
     float D2 = a4/(3.14159*pow(nh2*nh2*(a4-1.)+1., 2.)), V2 = .25/((n2*(1.-k)+k)*(nv*(1.-k)+k)); vec3 F2 = f0 + (1.-f0)*pow(1.-max(dot(v,h2),0.), 5.);
     c += ((1.-me)*al/3.14159*(n2*.85+.15) + min(D2*V2, 6.)*F2*n2)*uLC[i]*ao*4./(6.+d2)*smoothstep(1600., 300., d2); }
   c += em;
+  if (uIce > .5 && uKind <= 2) c += vec3(.05,.30,.42)*(env(vec3(0.,1.,0.),5.)*.55+uSunC*.022)*(1.-n.y*.6)*(.35+.65*pow(max(dot(-v,uSun),0.),3.))*smoothstep(-60., 0., cs);   // Licht scheint durch das Eis
   if (uKind == 2) c += haze(-v)*pow(1.-nv, 3.)*al*1.1;             // Gegenlichtsaum, damit Hindernisse lesbar bleiben
   vec3 T = exp(-uFog*dist); vec3 hz = haze(-v);                  // Streuung zwischen Kamera und Oberfläche
   c = c*T + hz*(1.-T); c = mix(c, hz, smoothstep(uFar*.72, uFar*.97, dist));
@@ -442,13 +463,24 @@ in vec4 vC; out vec4 o; uniform float uPoint;
 void main(){ float a = vC.a; if (uPoint > .5) { float r = length(gl_PointCoord-.5)*2.; a *= pow(max(1.-r,0.), 2.); } o = vec4(vC.rgb*a, a); }`);
 
 const skyProg = program(FULL, `
-in vec2 vUV; out vec4 o; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uStars; ${COMMON}
+in vec2 vUV; out vec4 o; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uStars, uIce, uTime; ${COMMON}
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,37.72)))*43758.55); }
+float vn(vec2 p){ vec2 i = floor(p), f = p-i; f = f*f*(3.-2.*f); return mix(mix(h(vec3(i,1.)), h(vec3(i+vec2(1,0),1.)), f.x), mix(h(vec3(i+vec2(0,1),1.)), h(vec3(i+1.,1.)), f.x), f.y); }
+/* Polarlicht: Vorhänge in mehreren Höhen, unten grün, oben violett */
+vec3 aurora(vec3 d){ vec3 s = vec3(0.); vec2 q = d.xz/(d.y+.12); float t = uTime*.05;
+  for (int i = 0; i < 14; i++) { float f = float(i)/13.; vec2 p = q*(.62+f*.30); float w = vn(p*.55+vec2(t*.5,3.)) + .35*vn(p*1.4+vec2(-t,9.));
+    float c = smoothstep(.085, 0., abs(w-.66))*(.35+.65*vn(vec2(p.x*7.+w*9.+t*3., p.y*2.))); s += c*mix(vec3(.08,.95,.50), vec3(.50,.16,.95), f*f)*(1.-f*.75); }
+  return s*smoothstep(.05, .28, d.y)/14.; }
 void main(){
   vec2 q = vUV*2.-1.; vec3 d = normalize(uF + uR*q.x*uTan.x + uU*q.y*uTan.y), c = env(d, 0.); c = mix(c, haze(d), smoothstep(.30, .06, d.y));   // am Horizont dieselbe Farbe wie der Dunst vor fernen Felsen
   vec3 g = floor(d*190.); c += step(.9975, h(g))*smoothstep(.12,.5,d.y)*uStars*smoothstep(.5,.1,length(fract(d*190.)-.5))*.6;
   vec3 pd = normalize(vec3(-.42,.42,-1.)); float r = acos(clamp(dot(d,pd),-1.,1.))/.13;
-  if (r < 1.) { vec3 k = (d-pd)/.13; vec3 pn = normalize(vec3(k.xy, sqrt(1.-r*r)));   // Gasplanet, vom Dunst überlagert
+  if (uIce > .5) {                                              // Eisriese mit Ringen, dazu Polarlicht
+    c += aurora(d)*1.5; pd = normalize(vec3(-.30,.40,-1.)); vec3 X = normalize(cross(pd, vec3(0.,1.,0.))), Y = cross(X, pd); vec2 k = vec2(dot(d,X), dot(d,Y))/.115; k = mat2(.93,.36,-.36,.93)*k; r = length(k);
+    float front = step(0., dot(d,pd)), disc = smoothstep(1., .97, r)*front, e = length(vec2(k.x, k.y/.26)), ring = smoothstep(1.30,1.36,e)*smoothstep(2.25,2.15,e)*(.35+.65*vn(vec2(e*13.,2.)))*(1.-.8*smoothstep(.03,.0,abs(e-1.86)))*front*(k.y > 0. ? 1.-disc : 1.);
+    vec3 pn = vec3(k, sqrt(max(1.-r*r,0.))); float lit = clamp(dot(pn, normalize(vec3(.75,-.1,.5))), 0., 1.)*.8+.2, b = .5+.5*sin(k.y*9.+sin(k.x*2.+k.y*5.)*.5);
+    c += mix(vec3(.20,.42,.62), vec3(.55,.78,.88), b)*lit*.40*disc*(1.-ring*.6) + vec3(.62,.72,.85)*ring*.20;
+  } else if (r < 1.) { vec3 k = (d-pd)/.13; vec3 pn = normalize(vec3(k.xy, sqrt(1.-r*r)));   // Gasplanet, vom Dunst überlagert
     float lit = clamp(dot(pn, normalize(vec3(.75,-.1,.45))), 0., 1.), b = .5+.5*sin(k.y*13.+sin(k.x*3.+k.y*7.)*.7);
     c += mix(vec3(.55,.36,.27), vec3(.80,.68,.55), b)*lit*.32*smoothstep(1.,.97,r); }
   c += uSunC*smoothstep(.99935,.99955,dot(d,uSun));             // tief stehende, gedämpfte Sonnenscheibe
@@ -658,6 +690,7 @@ const FLOOR = [[0,-2.4],[5,-2.2],[8,-1.5],[10.5,-.8],[12.5,-.2],[14,.4],[15.4,1]
 function duneY(s, u) {
   const a = Math.abs(u), r = 1 - Math.abs(2 * vnoise(s * .011 + u * .006, u * .013 + 40, 3) - 1), near = -.75 + .9 * vnoise(s * .05, u * .09 + 20, 6) + .5 * smooth((a - 6) / 9);
   const dune = smooth((a - 28) / 45) * (r * r * 13 + 5 * vnoise(s * .02, u * .02 + 7, 9)) * (1 + smooth((a - 200) / 500));
+  if (ICE) { const p = a < 130 ? 0 : 1 - Math.abs(2 * vnoise(s * .0052 + 9, u * .0056 + 31, 5) - 1), q = p && 1 - Math.abs(2 * vnoise(s * .017, u * .017, 12) - 1); return near + dune * .7 + p ** 3 * smooth((a - 130) / 260) * (150 + 45 * q); }      // Schneewehen, in der Ferne spitze Eisberge
   const mesa = a < 150 ? 0 : smooth((vnoise(s * .0034 + 9, u * .0036 + 31, 5) - .60) * 11) * smooth((a - 150) / 90) * (48 + 50 * vnoise(s * .002, u * .002 + 3, 8));
   return near + dune + mesa + (mesa > 1 ? 5 * fbm(s * .03, u * .03 + 9, 4, 3) : 0);
 }
@@ -668,7 +701,7 @@ function canyonLine(s, side, out) {
   const de = desertAt(s), se = seaAt(s), o = Math.max(de, se), run = sd => o >= 1 ? 1 : o <= 0 ? 0 : smooth(o * 1.6 - .6 * vnoise(s * .035, sd * 9 + 50, 2)), mix = run(side), both = (mix + run(-side)) / 2;     // Canyonwände laufen links und rechts verschieden aus, in der Mitte treffen sich beide Hälften auf gleicher Höhe
   const wide = j => { const x = openX(j); return [x, de > se ? duneY(s, x * side) : j < NF ? -4 : -5 - Math.min(12, (x - 15) * .25)]; };
   if (both === 1) { for (let j = 0; j < NJ; j++) { const [x, y] = wide(j); out.push([x * side, y, 1]); } return; }
-  const k = side * 31 + 77, H = 25 + 24 * vnoise(s * .011, k), big = vnoise(s * .028, k + 5), steps = 3 + 2 * vnoise(s * .006, k + 9);
+  const k = side * 31 + 77 + ICE * 400, H = (ICE ? 32 : 25) + (ICE ? 30 : 24) * vnoise(s * .011, k), big = vnoise(s * .028, k + 5), steps = 3 + 2 * vnoise(s * .006, k + 9);
   let x = 0, y = 0;
   for (let j = 0; j < NJ; j++) {
     let ao = 1;
@@ -677,11 +710,11 @@ function canyonLine(s, side, out) {
       const v = (j - NF + 1) / NW, t = v * steps, f = t - Math.floor(t); y = 1 + v * H;
       const terrace = (Math.floor(t) + smooth((f - .72) / .28)) / steps, r = 1 - Math.abs(2 * vnoise(s * .075, y * .018, k + 1) - 1), gully = r * r * r;
       const detail = fbm(s * .17, y * .16, k + 2, 3);
-      x = 15.8 + terrace * 11 + big * 7 * (.35 + v) + gully * 6.5 * (.35 + .65 * v) + detail * 3.4 + vnoise(y * .85, k, 3) * .9;
+      x = 15.8 + (ICE ? terrace * 3.5 + v ** 1.7 * 9 + 5.5 * Math.abs(2 * vnoise(s * .085 + v * .7, k + 21) - 1) * (.25 + v) : terrace * 11) + big * 7 * (.35 + v) + gully * (ICE ? 9 : 6.5) * (.35 + .65 * v) + detail * (ICE ? 1.8 : 3.4) + vnoise(y * .85, k, 3) * (ICE ? .3 : .9);       // Eis bricht in steilen Kanten, Sandstein in Stufen
       ao = clamp(1.08 - gully * .5 - (1 - f) * .10, .4, 1) * (.72 + .28 * smooth(v * 4));
     } else {
       const q = PLAT[j - NF - NW], m = smooth((vnoise(s * .013 + q * .004, k + q * .02, 7) - .52) * 7) * smooth((q - 9) / 22);
-      x += q - (j > NF + NW ? PLAT[j - NF - NW - 1] : 0); y = 1 + H + 1.2 + m * 34 + fbm(s * .07, q * .09, k, 2) * 3.5 + (q > 60 ? (vnoise(s * .006, q * .01, k + 4) - .35) * Math.min(130, q * .32) : 0);   // in der Ferne Berge und Buchten
+      x += q - (j > NF + NW ? PLAT[j - NF - NW - 1] : 0); y = 1 + H + 1.2 + (ICE ? (1 - Math.abs(2 * vnoise(s * .010 + 3, q * .012 + k, 4) - 1)) ** 2 * 62 * smooth((q - 9) / 60) : m * 34) + fbm(s * .07, q * .09, k, 2) * 3.5 + (q > 60 ? (vnoise(s * .006, q * .01, k + 4) - .35) * Math.min(130, q * .32) : 0);   // in der Ferne Berge und Buchten
     }
     if (both > 0) { const [X, Y] = wide(j), m = lerp(both, mix, smooth(j / NF)); out.push([lerp(x, X, m) * side, lerp(y, Y, m), lerp(ao, 1, m)]); } else out.push([x * side, y, ao]);
   }
@@ -691,7 +724,8 @@ const chunkIbo = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.E
 /* einzelne große Felsen abseits der Flugbahn: Zeugenberge in der Wüste, Felstürme im Meer */
 function landmark(c) {
   const s = c * 60 + 60 * ihash(c, 1, 71), de = desertAt(s), se = seaAt(s); if (Math.max(de, se) < .8 || ihash(c, 2, 71) > .62) return null;
-  const side = ihash(c, 3, 71) < .5 ? -1 : 1, u = side * (70 + 300 * ihash(c, 4, 71) ** 2), w = 3.5 + Math.abs(u) * .06 * (.5 + ihash(c, 5, 71)), h = (.55 + .9 * ihash(c, 6, 71)) * (15 + w * 1.1);
+  const side = ihash(c, 3, 71) < .5 ? -1 : 1, u = side * (70 + 300 * ihash(c, 4, 71) ** 2), w = 3.5 + Math.abs(u) * .06 * (.5 + ihash(c, 5, 71)), h = (.55 + .9 * ihash(c, 6, 71)) * (15 + w * 1.1) * (1 + .5 * ICE);
+  if (ICE && de > se && Math.abs(u) > 130) return null;              // dort stehen schon die steilen Eisberge
   return { s, u, y: (de > se ? duneY(s, u) : -2) - 1 + .75 * h, w, h, a: ihash(c, 7, 71) * 6.28, m: ihash(c, 8, 71) * 5 | 0 };
 }
 /* Ein Stück Landschaft. Weit entfernte Stücke sind länger und gröber, haben aber gleich viele Punkte. */
@@ -738,6 +772,19 @@ function spire(seed, nu = 150, nv = 40) {
     const r = facet * (.80 + .26 * ledge(y, seed) + .07 * ledge(y * 3.1, seed + 9) + .26 * (fbm(c * 1.5 + seed * 7, y * .28, s * 1.5 + 20, 4) - .5) - .22 * flute ** 3 - joint + foot * (.75 + .5 * vnoise(c * 2 + 4, s * 2 + 4, seed))) * end;
     return [c * r + lean[0] * up * .09, (y - 15) / 24, s * r + lean[1] * up * .09];
   }, WHITE).mesh();
+}
+/* Eiskristall: sechskantig, oben schräg zugespitzt, am Fuß ein Kranz kleiner Kristalle */
+function crystal(seed, nu = 60, nv = 36) {
+  const sec = Math.PI / 3, h = n => ihash(seed, n, 47), lean = [h(1) - .5, h(2) - .5], s = new Shape();
+  const shard = (cx, cz, y0, top, R, lx, lz, id, a, b) => s.grid(a, b, (p, q) => {
+    const y = lerp(y0, top + 3, p), w = q * Math.PI * 2, f = Math.floor(w / sec) % 6, ph = w - f * sec - sec / 2, cut = top + 7 * (ihash(id, f, 48) - .6) * Math.min(1, top / 15), up = Math.max(0, y - y0);
+    const r = Math.min(R * (1.04 - .10 * p), Math.max(0, cut - y) * R * .16) * Math.cos(sec / 2) / Math.cos(ph) * 1.06 * (p === 1 ? 0 : 1), W = w + id;
+    return [cx + Math.cos(W) * r + lx * up, (y - 15) / 24, cz + Math.sin(W) * r + lz * up]; }, WHITE);
+  const t = h(4) * 6.28, off = (a, r) => [Math.cos(t + a) * r, Math.sin(t + a) * r];                                                      // drei verwachsene Schäfte, verschieden hoch
+  shard(...off(0, .20), -3, 28 + h(3) * 7, .80, lean[0] * .022, lean[1] * .022, seed, nu, nv);
+  shard(...off(2.3, .42), -3, 20 + h(5) * 4, .60, lean[1] * .014, lean[0] * .014, seed + 50, nu, nv); shard(...off(4.1, .50), -3, 15 + h(6) * 4, .52, -lean[0] * .01, lean[1] * .01, seed + 90, nu, nv);
+  for (let i = 0; i < 5; i++) { const a = (i + h(10 + i) * .7) * 1.2566, c = Math.cos(a), z = Math.sin(a); shard(c * .72, z * .72, -3, 1.6 + 3.4 * h(20 + i), .30 + .16 * h(30 + i), c * .07, z * .07, seed * 10 + i, nu >> 2, nv >> 1); }
+  return s.mesh();
 }
 /* Felsbrücke: in der Mitte schlank, zu den Canyonwänden hin mächtig */
 function bridge(seed) {
@@ -911,11 +958,11 @@ const FLAMES = {
 const UPGRADES = { agility: [250, 600, 1200], shield: [400] };
 const shop = (() => {
   let o = {}; try { o = JSON.parse(localStorage.getItem('spacerace.shop')) || {}; } catch {}
-  const own = Array.isArray(o.own) ? o.own.filter(k => SKINS[k] || FLAMES[k] || FORMS[k]) : [], up = {};
+  const own = Array.isArray(o.own) ? o.own.filter(k => SKINS[k] || FLAMES[k] || FORMS[k] || PLANETS[k]) : [], up = {};
   for (const k in UPGRADES) up[k] = clamp(Math.floor(o.up?.[k]) || 0, 0, UPGRADES[k].length);
   const has = (T, k, d) => T[k] && own.includes(k) ? k : d;
   const refund = [0, 200, 700, 1700][o.up?.magnet] || 0;             // der frühere Münzmagnet wird erstattet
-  return { coins: Math.max(0, Math.floor(o.coins) || 0) + refund, own, up, skin: has(SKINS, o.skin, 'canyon'), flame: has(FLAMES, o.flame, 'ember'), form: has(FORMS, o.form, 'falcon') };
+  return { coins: Math.max(0, Math.floor(o.coins) || 0) + refund, own, up, skin: has(SKINS, o.skin, 'canyon'), flame: has(FLAMES, o.flame, 'ember'), form: has(FORMS, o.form, 'falcon'), planet: has(PLANETS, o.planet, 'rust') };
 })();
 const saveShop = () => { try { localStorage.setItem('spacerace.shop', JSON.stringify(shop)); } catch {} };
 const shipCache = {}; let flame = FLAMES[shop.flame], form = FORMS[shop.form], shipLook = '';
@@ -958,13 +1005,13 @@ vec3 flow(vec3 q){ q = (q+uCamT)*.1308997; float t = uT*.6;             // quell
   return vec3(sin(q.y*2.+t)+cos(q.z*3.-t), sin(q.z*2.+t*.7)+cos(q.x*3.), sin(q.x*2.-t)+cos(q.y*3.+t)) + .5*vec3(sin(q.z*7.+t), cos(q.x*6.+t*1.3), sin(q.y*7.-t)); }`;
 const simProg = program(`
 layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 aS; layout(location=3) in vec4 aD;
-out vec4 oA, oB; uniform float uDt, uCamS, uCut; uniform vec3 uMove, uShip, uShipV; uniform vec2 uCam; uniform vec4 uGnd; ${FLOW}
+out vec4 oA, oB; uniform float uDt, uCamS, uCut, uIce; uniform vec3 uMove, uShip, uShipV; uniform vec2 uCam; uniform vec4 uGnd; ${FLOW}
 float sm(float t){ t = clamp(t,0.,1.); return t*t*(3.-2.*t); }
 void main(){
   vec3 p = aA.xyz - uMove, v = aB.xyz; float life = aA.w; vec3 w = flow(p);
   if (aS.w > 8.) {
     vec3 d = p-uShip; float r = length(d), near = max(0., 1.-r/6.);           // Schiff verwirbelt den Staub
-    v += (w*.9 - v)*(1.-exp(-1.6*uDt)) + (normalize(d+vec3(0.,0.,.01))*22. + uShipV*.35)*near*uDt;
+    v += (w*.9 - vec3(0.,3.2*uIce,0.) - v)*(1.-exp(-1.6*uDt)) + (normalize(d+vec3(0.,0.,.01))*22. + uShipV*.35)*near*uDt;
     p += v*uDt; vec3 lo = vec3(-42.,-16.,-125.), sz = vec3(84.,46.,132.); p = lo + mod(p-lo, sz); life = 1.;
   } else if (life > 0.) {
     life -= uDt; v += (vec3(0.,-aD.z,0.) + w*(aS.w == 1. || aS.w == 3. ? 5. : 2.5))*uDt; v *= exp(-aD.y*uDt); p += v*uDt;
@@ -978,12 +1025,12 @@ void main(){
 }`, `out vec4 o; void main(){ o = vec4(0.); }`, ['oA', 'oB']);
 const partProg = program(`
 layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 aS; layout(location=3) in vec4 aD;
-uniform mat4 uVP; uniform vec3 uShipV, uR, uU, uFog; uniform float uDust; out vec2 vQ; out vec4 vC; ${COMMON} ${SHADOW}
+uniform mat4 uVP; uniform vec3 uShipV, uR, uU, uFog; uniform float uDust, uIce; out vec2 vQ; out vec4 vC; ${COMMON} ${SHADOW}
 void main(){
   vec3 p = aA.xyz; float t = clamp(aA.w/max(aB.w,.001), 0., 1.), dist = length(p), ty = aS.w, size = aD.x, op = 0., a = 1.;
   vQ = vec2(gl_VertexID&1, gl_VertexID>>1)*2.-1.; gl_Position = vec4(2.,2.,2.,1.); vC = vec4(0.);
   if (aA.w <= 0. || (ty > 8. && aD.w > uDust)) return;
-  vec3 col = aS.rgb, view = p/max(dist,.01);
+  vec3 col = aS.rgb, view = p/max(dist,.01); if (ty > 8.) { col = mix(col, vec3(1.3,1.4,1.5), uIce); size *= 1.+1.3*uIce; }     // auf dem Eisplaneten schneit es
   if (ty > 0.) {                                                              // vom Sonnenlicht (mit Schatten) und Himmel beleuchtet
     vec3 c = (uLVP*vec4(p,1.)).xyz*.5+.5; float sh = mix(.5, texture(uShadow, c), edge(c)), f = pow(max(dot(view,uSun),0.), 5.);
     col *= uSunC*sh*(.10+.75*f) + env(vec3(0.,1.,0.), 5.)*.8;
@@ -993,7 +1040,7 @@ void main(){
   else if (ty == 3.) { size *= 1.+2.5*(1.-t); a = .20*t*smoothstep(1.,.85,t); op = 1.; ax = vec3(0.); }
   else if (ty == 2.) { a = .75*min(1., t*3.); op = .35; ax *= .8; }
   else if (ty == 0.) { col *= mix(vec3(1.,.30,.10), vec3(1.), t*t); a = t*smoothstep(1.5, 9., dist); size *= .4+.6*t; }
-  else { a = .20*smoothstep(3.,14.,dist)*smoothstep(120.,45.,dist); ax *= .8; }
+  else { a = mix(.20, .42, uIce)*smoothstep(3.,14.,dist)*smoothstep(120.,45.,dist); ax *= .8; }
   float len = length(ax); vec3 off;
   if (len > .001) { vec3 dir = ax/len, sd = normalize(cross(dir, view)+vec3(1e-4)); float px = max(size, dist*.0011); a *= size/px; off = sd*vQ.x*px + dir*vQ.y*(px+len*.5); a *= mix(1., .35, smoothstep(0., 2.5, len)); }
   else { float r = aD.w*6.28+t*2.*(aD.w-.5), c = cos(r), s = sin(r); vec2 q = mat2(c,s,-s,c)*vQ; off = (uR*q.x + uU*q.y)*size; a *= smoothstep(1.5, 7., dist); }
@@ -1062,7 +1109,7 @@ function emitParticles(dt, at, shipPoint, shipV, alive, amount) {
       const sea = seaAt(G.s), land = cave ? 1 : lerp(Math.max(smooth((Math.abs(G.u) - 7.5) / 3), dryAt(G.s)), 0, sea), g = groundAt(G.s, G.u) + .1;
       for (let i = count(1100 * low * low); i--;) { const side = Math.random() < .5 ? -1 : 1, q = at(G.s - rnd(0, 3), G.u + side * rnd(.2, 1.5), g), up = rnd(2, 9) * low, out = side * rnd(1.5, 7), f = rnd(.55, .85);
         const v = [shipV[0] * f + out, shipV[1] * f + up * (cave ? .25 : 1), shipV[2] * f + (cave ? rnd(-3, 9) : 0)];
-        if (Math.random() < land) S(q, v, rnd(.5, 1.3), [.75, .50, .32], 3, rnd(.18, .45), 1.6, 2);
+        if (Math.random() < land) S(q, v, rnd(.5, 1.3), ICE ? [.80, .88, .97] : [.75, .50, .32], 3, rnd(.18, .45), 1.6, 2);
         else if (Math.random() < .75) S(q, v, rnd(.35, .9), [.85, .95, 1], 2, rnd(.012, .035), .5, 15);
         else S(q, v.map(x => x * .95), rnd(.3, .8), [.75, .85, .9], 3, rnd(.15, .4), 1.6, 3); }
     }
@@ -1071,7 +1118,7 @@ function emitParticles(dt, at, shipPoint, shipV, alive, amount) {
   // Sand rieselt von den Felskanten
   if ((sandTimer -= dt) < 0) { sandTimer = rnd(.12, .35) / Math.max(1, G.v / 60);
     const s = Math.max(15, G.s + rnd(70, 220)), side = Math.random() < .5 ? -1 : 1, line = []; if (openAt(s) > 0) return; canyonLine(s, side, line);
-    const e = line[NF + (rnd(.45, .95) * NW | 0)]; for (let i = 0; i < 60 * amount; i++) S(at(s + rnd(-2.2, 2.2), e[0] - side * rnd(.2, 1.6), e[1] + rnd(-3, 1)), [-side * rnd(.5, 2.5), rnd(-3, 0), rnd(-.6, .6)], rnd(1.2, 3), [.42, .27, .17], 3, rnd(.06, .28), .5, 8); }
+    const e = line[NF + (rnd(.45, .95) * NW | 0)]; for (let i = 0; i < 60 * amount; i++) S(at(s + rnd(-2.2, 2.2), e[0] - side * rnd(.2, 1.6), e[1] + rnd(-3, 1)), [-side * rnd(.5, 2.5), rnd(-3, 0), rnd(-.6, .6)], rnd(1.2, 3), ICE ? [.72, .80, .90] : [.42, .27, .17], 3, rnd(.06, .28), .5, 8); }
 }
 
 /* ---------- Atmosphären, wechseln je Sektor ----------
@@ -1085,10 +1132,19 @@ const THEMES = [
 ];
 const DESERT_SKY = { el: [3.8], bR: [.0058,.0120,.0260], bM: [.012,.008,.0045], tint: [1.04,.98,.90], stars: [.1], exp: [.95] };
 const SEA_SKY = { el: [2.9], bR: [.0062,.0112,.0275], bM: [.017,.0095,.0060], tint: [.95,.92,.92], stars: [.35], exp: [1.15] };
+/* Glacia: klare, kalte Luft, dadurch kräftiges Blau und Türkis über einem schmalen warmen Streifen */
+const ICE_THEMES = [
+  { el: [4.6], bR: [.0040,.0115,.0300], bM: [.0060,.0050,.0048], tint: [.96,1,1.04], stars: [.45], exp: [1.25] },      // blaue Stunde
+  { el: [2.4], bR: [.0032,.0170,.0250], bM: [.0060,.0070,.0055], tint: [.86,1.04,1.02], stars: [.8], exp: [1.7] },     // türkise Polarnacht
+  { el: [3.0], bR: [.0072,.0095,.0290], bM: [.0100,.0055,.0085], tint: [1.04,.92,1.08], stars: [.6], exp: [1.6] },     // rosa Frost
+  { el: [1.6], bR: [.0038,.0100,.0340], bM: [.0050,.0045,.0060], tint: [.88,.96,1.12], stars: [1.0], exp: [2.2] },     // tiefe Dämmerung
+];
+const SNOW_SKY = { el: [4.2], bR: [.0050,.0110,.0290], bM: [.0080,.0055,.0055], tint: [1,.98,1.02], stars: [.5], exp: [1.15] };
+const FLOE_SKY = { el: [2.8], bR: [.0038,.0150,.0270], bM: [.0075,.0070,.0060], tint: [.92,1,1.02], stars: [.7], exp: [1.45] };
 function theme(s) {
-  const k = Math.floor(s / SECTOR), a = THEMES[k % 4], b = THEMES[(k + 1) % 4], t = smooth((s / SECTOR - k - .85) / .15), o = {};
+  const TH = ICE ? ICE_THEMES : THEMES, k = Math.floor(s / SECTOR), a = TH[k % 4], b = TH[(k + 1) % 4], t = smooth((s / SECTOR - k - .85) / .15), o = {};
   for (const n in a) o[n] = a[n].map((x, i) => lerp(x, b[n][i], t));
-  const de = desertAt(s + 120), se = seaAt(s + 120), w = Math.max(de, se), own = de > se ? DESERT_SKY : SEA_SKY; if (w > 0) for (const n in own) o[n] = o[n].map((x, i) => lerp(x, own[n][i], w));      // offene Landschaften haben ihren eigenen Himmel
+  const de = desertAt(s + 120), se = seaAt(s + 120), w = Math.max(de, se), own = de > se ? (ICE ? SNOW_SKY : DESERT_SKY) : ICE ? FLOE_SKY : SEA_SKY; if (w > 0) for (const n in own) o[n] = o[n].map((x, i) => lerp(x, own[n][i], w));      // offene Landschaften haben ihren eigenen Himmel
   const az = 20 * Math.PI / 180, dir = g => { const e = g * Math.PI / 180; return [Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)]; };
   // Das Licht fällt etwas steiler ein als die sichtbare Sonne, sonst läge der ganze Canyon im Schatten
   const el = (o.el[0] + 9) * Math.PI / 180; o.skySun = dir(o.el[0]); o.sun = dir(o.el[0] + 9);
@@ -1096,6 +1152,7 @@ function theme(s) {
   // Sonnenfarbe nach dem Weg durch die Atmosphäre
   let R = 0, Mi = 0; const L = 80 / Math.sin(el) * .98 / 64; for (let i = 0; i < 64; i++) { const h = (i + .5) * L * Math.sin(el); R += Math.exp(-h / 8) * L; Mi += Math.exp(-h / 1.4) * L; }
   o.sunC = o.bR.map((r, i) => 13 * Math.exp(-(r * R + o.bX[i] * Mi)));
+  if (ICE) o.sunC = o.sunC.map((c, i) => c * [.92, 1.02, 1.30][i]);                                          // kühleres Licht
   const top = Math.max(...o.sunC); o.discC = o.sunC.map((c, i) => c / top * [2.6, 1.7, 1.0][i]);
   const mx = Math.max(...o.bR); o.fog = o.bR.map(r => .0006 + .0010 * r / mx); o.key = w >= 1 ? (de > se ? 'desert' : 'sea') : w > 0 || t > 0 && t < 1 ? s : k; return o;
 }
@@ -1105,6 +1162,13 @@ const store = { get() { try { return +localStorage.getItem('spacerace.best') || 
 let best = store.get(), bestLevel = (() => { try { const l = localStorage.getItem('spacerace.bestLevel'); return Object.hasOwn(LEVELS, l) ? l : 'normal'; } catch { return 'normal'; } })();       // Stufe, auf der der Rekord geflogen wurde; ältere Rekorde entsprechen Normal
 const chunks = new Map(), farChunks = new Map(), FAR = 300;       // nahe Landschaft, dazu grobe Stücke für die Fernsicht
 let G;
+/* Planet wechseln: Strecke, Formen und Himmel neu, die alte Landschaft wird verworfen */
+function setPlanet(key) {
+  if (planet === PLANETS[key]) return; planet = PLANETS[key]; ICE = key === 'frost' ? 1 : 0; DRY = planet.dry; DESERT = planet.desert; SEA = planet.sea;
+  M.stone = M.stone || [M.pillar, M.pillarFar]; if (ICE && !M.ice) M.ice = [[1, 2, 3, 4, 5].map(k => crystal(k)), [1, 2, 3, 4, 5].map(k => crystal(k, 20, 12))]; [M.pillar, M.pillarFar] = ICE ? M.ice : M.stone;
+  for (const map of [chunks, farChunks]) { for (const c of map.values()) { freeMesh(c); freeMesh(c.water); } map.clear(); }
+  wallLines.clear(); skyKey = null; prevCam = null;
+}
 function reset(state) {
   G = { state, t: 0, s: 0, v: START_SPEED, u: 0, y: 6, vu: 0, vy: 0, bonus: 0, near: 0, shield: false, inv: 0,
     obs: [], orbs: [], rows: [], nextRow: 210, rowN: 0, gx: 0, gy: 6, lastOrb: 0, bursts: [], dead: 0, shake: 0, sector: 0, biome: 0,
@@ -1333,7 +1397,7 @@ function step(dt) {
   G.inv = Math.max(0, G.inv - dt); G.shake *= Math.exp(-3.5 * dt);
   // Die Kamera geht jede Bewegung sofort zu einem festen Teil mit. Liefe sie nur verzögert nach, rutschte der Jet nach dem Lenken im Bild wieder zurück.
   const k = 1 - Math.exp(-7 * dt); if (G.state === 'play') { G.camU += (G.u - u0) * .74; G.camY += (G.y - y0) * .8; } G.camU += (G.u * .74 - G.camU) * k; if (G.state === 'play' && G.s > 20) { const d = G.camU < 0 ? -1 : 1, g = Math.round((G.s - 10.5) / 2); G.camU = d * Math.min(Math.abs(G.camU), Math.max(8, Math.min(wallAt(g - 1, d, G.camY + 1), wallAt(g, d, G.camY + 1), wallAt(g + 1, d, G.camY + 1)) - 1.5)); } G.camY += (G.y * .8 + 1.1 - G.camY) * k;
-  const bio = biomeAt(G.s); if (bio !== G.biome) { G.biome = bio; if (G.state === 'play') { toast(tr('biomes')[bio]); sound.sector(); } }
+  const bio = biomeAt(G.s); if (bio !== G.biome) { G.biome = bio; if (G.state === 'play') { toast(tr(planet.names)[bio]); sound.sector(); } }
   const sec = Math.floor(G.s / SECTOR);
   if (sec > G.sector) { G.sector = sec; if (G.state === 'play') { toast(tr('sector') + ' ' + (sec + 1)); sound.sector(); } }
 }
@@ -1380,13 +1444,13 @@ function draw() {
   const P = new Float32Array([1/tx,0,0,0, 0,1/ty,0,0, 0,0,(F+n)/(n-F),-1, 0,0,2*F*n/(n-F),0]);
   const VP = mul(P, new Float32Array([r[0],u[0],-f[0],0, r[1],u[1],-f[1],0, r[2],u[2],-f[2],0, 0,0,0,1]));
   const at = (s, x, y) => [pathX(s) + x - cam[0], pathY(s) + y - cam[1], -s - cam[2]];
-  const wrap = x => ((x % 48) + 48) % 48;
+  const wrap = x => ((x % 192) + 192) % 192;
 
   // Himmel nur neu berechnen, wenn sich die Atmosphäre ändert
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   if (skyKey !== th.key) {
     skyKey = th.key; const S = skyLut.u; gl.useProgram(skyLut.p); gl.bindFramebuffer(gl.FRAMEBUFFER, skyFbo); gl.viewport(0, 0, 256, 128);
-    gl.uniform3fv(S.uSun, th.skySun); gl.uniform3fv(S.uBR, th.bR); gl.uniform3fv(S.uBM, th.bM); gl.uniform3fv(S.uBX, th.bX); gl.uniform3f(S.uGround, .42 * th.tint[0], .25 * th.tint[1], .16 * th.tint[2]); gl.uniform1f(S.uE, 9);
+    gl.uniform3fv(S.uSun, th.skySun); gl.uniform3fv(S.uBR, th.bR); gl.uniform3fv(S.uBM, th.bM); gl.uniform3fv(S.uBX, th.bX); gl.uniform3fv(S.uGround, (ICE ? [.50, .62, .72] : [.42, .25, .16]).map((x, i) => x * th.tint[i])); gl.uniform3fv(S.uE, ICE ? [8.8, 8.3, 12.5] : [9, 9, 9]);
     fullscreen(); bindTex(0, skyMap); gl.generateMipmap(gl.TEXTURE_2D);
   }
 
@@ -1419,7 +1483,7 @@ function draw() {
   // Partikel: erst einen Zeitschritt rechnen, dann neue ausstoßen
   const move = prevCam ? cam.map((x, i) => x - prevCam[i]) : [0, 0, 0], cut = !prevCam || Math.hypot(...move) > 40;
   const shipV = [slope(pathX, G.s) * G.v + (alive ? G.vu : 0), slope(pathY, G.s) * G.v + (alive ? G.vy : 0), -G.v], shipAt = at(G.s, G.u, G.y);
-  particles.simulate(q => { gl.uniform1f(q.uDt, drawDt); gl.uniform1f(q.uCamS, cs); gl.uniform1f(q.uCut, cut ? 1 : 0); gl.uniform3fv(q.uMove, move); gl.uniform3fv(q.uShip, alive ? shipAt : [0, 0, 99]); gl.uniform3fv(q.uShipV, shipV);
+  particles.simulate(q => { gl.uniform1f(q.uDt, drawDt); gl.uniform1f(q.uIce, ICE); gl.uniform1f(q.uCamS, cs); gl.uniform1f(q.uCut, cut ? 1 : 0); gl.uniform3fv(q.uMove, move); gl.uniform3fv(q.uShip, alive ? shipAt : [0, 0, 99]); gl.uniform3fv(q.uShipV, shipV);
     gl.uniform4f(q.uGnd, groundAt(Math.max(0, G.s), 0), groundAt(Math.max(0, G.s), 15), 1 - flatAt(G.s), openAt(G.s)); gl.uniform2f(q.uCam, cam[0], cam[1]); gl.uniform3f(q.uCamT, wrap(cam[0]), wrap(cam[1]), wrap(cam[2])); gl.uniform1f(q.uT, G.t); });
   if (drawDt > 0) emitParticles(drawDt, at, p => [0, 1, 2].map(i => shipM[i]*p[0] + shipM[4+i]*p[1] + shipM[8+i]*p[2] + shipM[12+i]), shipV, alive, Q.parts);
   particles.flush();
@@ -1449,7 +1513,7 @@ function draw() {
   let L = litProg.u; gl.useProgram(litProg.p);
   gl.uniform1i(L.uSky, 0); gl.uniform1i(L.uA, 1); gl.uniform1i(L.uB, 2); gl.uniform1i(L.uShadow, 3);
   gl.uniformMatrix4fv(L.uVP, false, VP); gl.uniformMatrix4fv(L.uLVP, false, LVP); gl.uniform3fv(L.uSun, S); gl.uniform3fv(L.uSunC, th.sunC); gl.uniform3fv(L.uTint, th.tint); gl.uniform3fv(L.uFog, th.fog);
-  gl.uniform3f(L.uCamT, wrap(cam[0]), wrap(cam[1]), wrap(cam[2])); gl.uniform1f(L.uCamY, cam[1] - pathY(G.s + 40)); gl.uniform1f(L.uTime, G.t % 1000); gl.uniform1f(L.uFar, sight); gl.uniform1f(L.uOpen, openAt(G.s + 30)); gl.uniform1f(L.uSea, seaAt(G.s + 60));
+  gl.uniform3f(L.uCamT, wrap(cam[0]), wrap(cam[1]), wrap(cam[2])); gl.uniform1f(L.uCamY, cam[1] - pathY(G.s + 40)); gl.uniform1f(L.uTime, G.t % 1000); gl.uniform1f(L.uIce, ICE); gl.uniform1f(L.uFar, sight); gl.uniform1f(L.uOpen, openAt(G.s + 30)); gl.uniform1f(L.uSea, seaAt(G.s + 60));
   const tl = Math.hypot(1, slope(pathX, G.s + 30)); gl.uniform3f(L.uSide, 1 / tl, 0, slope(pathX, G.s + 30) / tl);
   const lamps = inside && cam[2] > -40 ? hangar.lights : []; gl.uniform1i(L.uNL, lamps.length); gl.uniform1f(L.uCamS, -cam[2]);
   if (lamps.length) { gl.uniform3fv(L['uLP[0]'], lamps.flatMap(l => at(-l[2], l[0], l[1]))); gl.uniform3fv(L['uLC[0]'], lamps.flatMap(l => l.slice(3))); }
@@ -1457,7 +1521,7 @@ function draw() {
 
   gl.useProgram(skyProg.p); L = skyProg.u; gl.uniform1i(L.uSky, 0); gl.uniform3fv(L.uSun, th.skySun); gl.uniform3fv(L.uSunC, th.discC);
   const view = q => { gl.uniform3fv(q.uR, r); gl.uniform3fv(q.uU, u); gl.uniform3fv(q.uF, f); gl.uniform2f(q.uTan, tx, ty); };
-  view(L); gl.uniform1f(L.uStars, th.stars[0]); fullscreen();
+  view(L); gl.uniform1f(L.uStars, th.stars[0]); gl.uniform1f(L.uIce, ICE); gl.uniform1f(L.uTime, G.t % 1000); fullscreen();
 
   // Kontaktschatten: Tiefe auflösen, Schatten berechnen, auf das Bild malnehmen, noch bevor Flammen und Partikel dazukommen
   if (buf.msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buf.scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buf.resolve); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); }
@@ -1498,7 +1562,7 @@ function draw() {
   gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); flush(fxTri, shade, gl.TRIANGLES);
   gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); flush(fxTri, tris, gl.TRIANGLES); flush(fxPts, pts, gl.POINTS);
   gl.useProgram(partProg.p); L = partProg.u; gl.uniform1i(L.uSky, 0); gl.uniform1i(L.uShadow, 3); gl.uniformMatrix4fv(L.uVP, false, VP); gl.uniformMatrix4fv(L.uLVP, false, LVP);
-  gl.uniform3fv(L.uSun, S); gl.uniform3fv(L.uSunC, th.sunC); gl.uniform3fv(L.uFog, th.fog); gl.uniform3fv(L.uShipV, shipV); gl.uniform3fv(L.uR, r); gl.uniform3fv(L.uU, u); gl.uniform1f(L.uDust, Q.parts);
+  gl.uniform3fv(L.uSun, S); gl.uniform3fv(L.uSunC, th.sunC); gl.uniform3fv(L.uFog, th.fog); gl.uniform3fv(L.uShipV, shipV); gl.uniform3fv(L.uR, r); gl.uniform3fv(L.uU, u); gl.uniform1f(L.uDust, Q.parts); gl.uniform1f(L.uIce, ICE);
   gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); particles.draw();
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   if (buf.msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buf.scene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, buf.resolve); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
@@ -1577,6 +1641,7 @@ Object.entries({
   it: ['Negozio', 'Vernice', 'Motore', 'Potenziamenti', 'Attivo', 'Scegli', 'Al massimo', 'Agilità', 'Scudo iniziale', 'Indietro', n => `Ti mancano ${n} monete.`, n => `Monete raccolte: ${n}.`, 'Raccogli monete e spendile nel negozio.'],
 }).forEach(([l, [shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned, hint]]) => { Object.assign(LANGS[l], { shop, paint, glow, upgrades, active, choose, max, agility, shield, goBack, missing, earned }); LANGS[l].intro += ' ' + hint; });
 for (const [l, b] of Object.entries({ de: ['Canyon', 'Ausgetrockneter Canyon', 'Wüste', 'Offenes Meer'], en: ['Canyon', 'Dried-up canyon', 'Desert', 'Open sea'], es: ['Cañón', 'Cañón seco', 'Desierto', 'Mar abierto'], fr: ['Canyon', 'Canyon asséché', 'Désert', 'Pleine mer'], it: ['Canyon', 'Canyon prosciugato', 'Deserto', 'Mare aperto'] })) LANGS[l].biomes = b;
+for (const [l, p, b] of [['de', 'Planet', ['Eiscanyon', 'Zugefrorener Fluss', 'Schneewüste', 'Treibeis']], ['en', 'Planet', ['Ice canyon', 'Frozen river', 'Snow desert', 'Drift ice']], ['es', 'Planeta', ['Cañón de hielo', 'Río helado', 'Desierto de nieve', 'Hielo a la deriva']], ['fr', 'Planète', ['Canyon de glace', 'Rivière gelée', 'Désert de neige', 'Banquise']], ['it', 'Pianeta', ['Canyon di ghiaccio', 'Fiume ghiacciato', 'Deserto di neve', 'Ghiaccio alla deriva']]]) Object.assign(LANGS[l], { planet: p, biomesIce: b });
 for (const [l, t] of Object.entries({ de: 'Form', en: 'Shape', es: 'Forma', fr: 'Forme', it: 'Forma' })) LANGS[l].form = t;
 Object.entries({
   de: ['Weltrangliste', 'Dein Name in der Rangliste', 'Speichern', 'Eintrag löschen', 'Lädt …', 'Noch keine Einträge. Hol dir Platz 1!', 'Keine Verbindung zur Rangliste.', 'Name und Rekord sind für alle sichtbar. Nimm am besten einen Spitznamen.', 'Der Name braucht 2 bis 16 Zeichen.', n => `Weltrang: Platz ${n}`, 'Gespeichert. Flieg los, dann stehst du in der Liste.', 'Dein Eintrag ist gelöscht.'],
@@ -1698,7 +1763,7 @@ const sound = {
   /* Musik: Das Stück richtet sich nach der Landschaft. Je 8 Takte bilden einen Abschnitt: Aufbau, Melodie, Höhepunkt, Atempause mit neuem Anlauf.
      Mit dem Tempo kommen Schichten dazu. */
   playStep(t, dur, level) {
-    const i = this.step % 16, bar = (this.step >> 4) % 8, menu = level < 0; if (this.step % 64 === 0) this.song = menu ? 0 : [0, 0, 1, 2][G.biome] || 0;
+    const i = this.step % 16, bar = (this.step >> 4) % 8, menu = level < 0; if (this.step % 64 === 0) this.song = menu ? 0 : planet.songs[G.biome] || 0;
     const song = SONGS[this.song || 0], [root, ch] = song.chords[bar], part = menu ? 0 : (this.step >> 7) % 4, rest = part === 3 && bar < 4, rise = part === 3 && bar > 5, wet = [this.duck, this.echo], hall = [this.duck, this.musicHall];
     if (!menu && i % 2) t += dur * .10;                                             // leichter Swing
     if (i === 0) {
@@ -1942,12 +2007,12 @@ function renderShop() {
     if (!state && price > shop.coins) b.classList.add('poor'); if (state === tr('max')) b.classList.add('full');
     b.onclick = () => { atJets = !!FLAMES[key]; act(); }; if (preview) { b.onpointerenter = e => { if (e.pointerType !== 'touch') preview(); }; b.onfocus = preview; b.onpointerleave = b.onblur = () => dressShip(); } parent.append(b);
   };
-  const buy = (price, done) => { if (price > shop.coins) { sound.deny(); $('shopnote').textContent = tr('missing')(fmt(price - shop.coins)); return; } shop.coins -= price; done(); $('shopnote').textContent = ''; if (price) sound.orb(); dressShip(); saveShop(); renderShop(); };
+  const buy = (price, done) => { if (price > shop.coins) { sound.deny(); $('shopnote').textContent = tr('missing')(fmt(price - shop.coins)); return; } shop.coins -= price; done(); $('shopnote').textContent = ''; if (price) sound.orb(); dressShip(); setPlanet(shop.planet); saveShop(); renderShop(); };
   const section = title => { const s = el('div', 'goodsec'); s.append(el('h3', '', tr(title))); const g = el('div', 'items'); s.append(g); box.append(s); return g; };
-  for (const [title, T, slot] of [['form', FORMS, 'form'], ['paint', SKINS, 'skin'], ['glow', FLAMES, 'flame']]) {
+  for (const [title, T, slot] of [['planet', PLANETS, 'planet'], ['form', FORMS, 'form'], ['paint', SKINS, 'skin'], ['glow', FLAMES, 'flame']]) {
     const g = section(title);
     for (const [k, it] of Object.entries(T)) { const owned = !it.price || shop.own.includes(k), on = shop[slot] === k;
-      card(g, k, it.name, slot === 'form' ? `polygon(${it.icon})` : slot === 'skin' ? `linear-gradient(115deg, ${css(it.main)} 62%, ${css(it.trim)} 62%)` : `radial-gradient(circle, ${css(it.core)} 15%, ${css(it.glow)} 70%)`, it.price, on ? tr('active') : owned ? tr('choose') : '',
+      card(g, k, it.name, it.look || slot === 'form' ? it.look || `polygon(${it.icon})` : slot === 'skin' ? `linear-gradient(115deg, ${css(it.main)} 62%, ${css(it.trim)} 62%)` : `radial-gradient(circle, ${css(it.core)} 15%, ${css(it.glow)} 70%)`, it.price, on ? tr('active') : owned ? tr('choose') : '',
         () => buy(owned ? 0 : it.price, () => { if (!owned) shop.own.push(k); shop[slot] = k; }), () => { atJets = slot === 'flame'; dressShip({ [slot]: k }); }); }
   }
   const g = section('upgrades');
@@ -2092,7 +2157,7 @@ function frame(now) {
   if (G.state === 'play') { $('score').textContent = fmt(score()); $('speed').textContent = fmt(Math.round(G.v * 12)); $('shield').classList.toggle('on', G.shield); $('coins').textContent = fmt(G.got); }
   requestAnimationFrame(frame);
 }
-reset('menu'); applyOpts();
+setPlanet(shop.planet); reset('menu'); applyOpts();
 if (me.name) sendBest().catch(() => {}); else askName('privacy');      // ein noch nicht übertragener Rekord wird beim Öffnen nachgereicht
 checkVersion();
 requestAnimationFrame(frame);
