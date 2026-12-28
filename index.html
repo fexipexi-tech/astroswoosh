@@ -98,7 +98,7 @@
   #rankcols { display:flex; flex-direction:column; gap:18px; width:100%; max-width:440px; margin-top:14px; }
   #ranklist { list-style:none; padding:0 6px 0 0; max-height:min(calc(var(--vh)*46),560px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,227,189,.45) transparent; touch-action:pan-x pan-y; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; align-content:start; }
   #ranklist li { display:flex; gap:12px; font-size:19px; padding:7px 14px; background:rgba(28,13,20,.68); border-radius:4px; font-variant-numeric:tabular-nums; }
-  #ranklist li i { font-style:normal; min-width:1.9em; opacity:.75; } #ranklist li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #ranklist li b { color:#ffd166; }
+  #ranklist li i { font-style:normal; min-width:1.9em; opacity:.75; } #ranklist li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #ranklist li b { color:#ffd166; min-width:3.6em; text-align:right; } #ranklist li em { font-style:normal; font-size:.85em; line-height:1.5; opacity:.8; }
   #ranklist li.me { background:var(--sand); color:var(--ink); } #ranklist li.me b { color:inherit; }
   #rankme { font-size:19px; } .nameline { display:flex; gap:8px; margin-top:8px; } .nameline button { font-size:19px; padding:9px 18px; }
   #hello .nameline { width:100%; max-width:440px; margin-top:18px; } #hellonote { min-height:1.45em; }
@@ -1102,7 +1102,7 @@ function theme(s) {
 
 /* ---------- Spielzustand ---------- */
 const store = { get() { try { return +localStorage.getItem('spacerace.best') || 0; } catch { return 0; } }, set(v) { try { localStorage.setItem('spacerace.best', v); } catch {} } };
-let best = store.get();
+let best = store.get(), bestLevel = (() => { try { const l = localStorage.getItem('spacerace.bestLevel'); return Object.hasOwn(LEVELS, l) ? l : 'normal'; } catch { return 'normal'; } })();       // Stufe, auf der der Rekord geflogen wurde; ältere Rekorde entsprechen Normal
 const chunks = new Map(), farChunks = new Map(), FAR = 300;       // nahe Landschaft, dazu grobe Stücke für die Fernsicht
 let G;
 function reset(state) {
@@ -1803,7 +1803,7 @@ function openShop() { atJets = false; show('shop'); $('shopnote').textContent = 
 function closeShop() { dressShip(); show('menu'); $('toShop').focus(); }
 function showOver() {
   saveShop(); renderShop();
-  const s = score(), rec = s > best; if (rec) { best = s; store.set(s); }
+  const s = score(), rec = s > best; if (rec) { best = s; store.set(s); bestLevel = opts.level; try { localStorage.setItem('spacerace.bestLevel', bestLevel); } catch {} }
   $('overtitle').textContent = tr(rec ? 'record' : 'crashed');
   $('final').textContent = fmt(s);
   $('detail').textContent = tr(opts.level) + ': ' + tr('detail')(fmt(Math.floor(G.s)), Math.round(G.t), G.near) + (rec ? '' : ' ' + tr('yourBest')(fmt(best))) + ' ' + tr('earned')(fmt(G.got));
@@ -1846,14 +1846,14 @@ const online = {
     if (!id) { const a = await this.call('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.key, { returnSecureToken: true }); id = a.idToken; me.refresh = a.refreshToken; me.uid = a.localId; me.sent = 0; sec = a.expiresIn; }
     saveMe(); this.token = id; this.until = Date.now() + (sec - 120) * 1000; return id;
   },
-  async send(name, s) {
+  async send(name, s, lv) {
     const t = await this.login();
-    await this.store('commit', { writes: [{ update: { name: `${this.docs}/scores/${me.uid}`, fields: { name: { stringValue: name }, score: { integerValue: String(s) } } }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }, t);
+    await this.store('commit', { writes: [{ update: { name: `${this.docs}/scores/${me.uid}`, fields: { name: { stringValue: name }, score: { integerValue: String(s) }, level: { stringValue: lv } } }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }, t);
   },
   async remove() { const t = await this.login(); await this.store('commit', { writes: [{ delete: `${this.docs}/scores/${me.uid}` }] }, t); },
   async top() {
     const r = await this.store('runQuery', { structuredQuery: { from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: 50 } });
-    return r.filter(x => x.document).map(({ document: d }) => ({ uid: d.name.split('/').pop(), name: d.fields.name.stringValue, score: +d.fields.score.integerValue }));
+    return r.filter(x => x.document).map(({ document: d }) => ({ uid: d.name.split('/').pop(), name: d.fields.name.stringValue, score: +d.fields.score.integerValue, level: Object.hasOwn(LEVELS, d.fields.level?.stringValue) ? d.fields.level.stringValue : 'normal' }));
   },
   // Platz = Anzahl der besseren Einträge + 1
   async rank(s) {
@@ -1864,7 +1864,7 @@ const online = {
 // Schickt den Rekord nur, wenn er noch nicht oben steht. Ohne Netz bleibt er vorgemerkt und geht beim nächsten Mal raus
 let sending = Promise.resolve();
 function sendBest() {
-  return sending = sending.catch(() => {}).then(async () => { const s = best, name = me.name; if (!name || s < 1 || s <= me.sent) return; await online.send(name, s); me.sent = s; saveMe(); });
+  return sending = sending.catch(() => {}).then(async () => { const s = best, name = me.name, lv = bestLevel; if (!name || s < 1 || s <= me.sent) return; await online.send(name, s, lv); me.sent = s; saveMe(); });
 }
 addEventListener('online', () => sendBest().catch(() => {}));
 let ranksFrom = 'menu', ranksRun = 0, ranksBusy = 0;
@@ -1874,7 +1874,7 @@ function openRanks() { ranksFrom = panel; $('nick').value = me.name; $('nick').r
 function closeRanks() { show(ranksFrom); $(ranksFrom === 'menu' ? 'toRanks' : 'overRanks').focus(); }
 async function loadRanks(auto) { ranksBusy++; try { return await fillRanks(auto === true); } finally { ranksBusy--; } }
 async function fillRanks(auto) {                                       // auto: Bildlauf bleibt stehen, bei Funkloch bleibt die alte Liste
-  const run = ++ranksRun, box = $('ranklist'), row = (place, name, s, mine) => { const li = document.createElement('li'); if (mine) li.className = 'me'; for (const [t, x] of [['i', place], ['span', name], ['b', s]]) { const e = document.createElement(t); e.textContent = x; li.append(e); } box.append(li); return li; };
+  const run = ++ranksRun, box = $('ranklist'), row = (place, name, lv, s, mine) => { const li = document.createElement('li'); if (mine) li.className = 'me'; for (const [t, x] of [['i', place], ['span', name], ['em', tr(lv)], ['b', s]]) { const e = document.createElement(t); e.textContent = x; li.append(e); } box.append(li); return li; };
   const say = k => { box.replaceChildren(); const li = document.createElement('li'); li.textContent = tr(k); box.append(li); };
   if (!box.childElementCount || !box.querySelector('b')) say('loading');
   let sent = true; try { await sendBest(); } catch { sent = false; }
@@ -1882,10 +1882,10 @@ async function fillRanks(auto) {                                       // auto: 
     const list = await online.top(), inside = list.some(x => x.uid === me.uid), place = !inside && me.name && best ? await online.rank(best) : 0;
     if (run !== ranksRun) return sent; if (!list.length && !me.name) { say('empty'); return sent; }
     const top = box.scrollTop; box.replaceChildren(); let p = 0, mine;
-    list.forEach((x, i) => { if (!i || x.score < list[i - 1].score) p = i + 1; const li = row(fmt(p), x.name, fmt(x.score), x.uid === me.uid); if (x.uid === me.uid) mine = li; });
-    if (!inside && me.name) mine = row(place ? fmt(place) : '–', me.name, fmt(best), true);       // der eigene Rekord steht immer in der Liste
+    list.forEach((x, i) => { if (!i || x.score < list[i - 1].score) p = i + 1; const li = row(fmt(p), x.name, x.level, fmt(x.score), x.uid === me.uid); if (x.uid === me.uid) mine = li; });
+    if (!inside && me.name) mine = row(place ? fmt(place) : '–', me.name, bestLevel, fmt(best), true);       // der eigene Rekord steht immer in der Liste
     if (auto) box.scrollTop = top; else if (mine) box.scrollTop = mine.offsetTop - box.offsetTop - box.clientHeight / 2;
-  } catch { if (run === ranksRun && !auto) { say('offline'); if (me.name) row('–', me.name, fmt(best), true); } return false; }
+  } catch { if (run === ranksRun && !auto) { say('offline'); if (me.name) row('–', me.name, bestLevel, fmt(best), true); } return false; }
   return sent;
 }
 function takeName(text) {
